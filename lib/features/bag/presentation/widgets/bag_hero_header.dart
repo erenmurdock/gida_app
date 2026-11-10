@@ -52,7 +52,7 @@ class BagHeroHeader extends StatelessWidget {
                   onPressed: onShare,
                 ),
                 const SizedBox(width: 8),
-                BagFavoriteButton(bagId: bag.id),
+                BagFavoriteButton(businessId: bag.businessId),
               ],
             ),
           ),

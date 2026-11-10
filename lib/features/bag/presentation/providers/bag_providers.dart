@@ -20,3 +20,9 @@ final bagRepositoryProvider = Provider<BagRepository>(
 final bagByIdProvider = FutureProvider.family<Bag?, String>(
   (ref, id) => ref.watch(bagRepositoryProvider).getBagById(id),
 );
+
+/// Yakındaki tüm paketler, mesafeye göre sıralı (Keşfet ve Favoriler).
+final nearbyBagsProvider = FutureProvider<List<Bag>>((ref) async {
+  final bags = await ref.watch(bagRepositoryProvider).getNearbyBags();
+  return [...bags]..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
+});

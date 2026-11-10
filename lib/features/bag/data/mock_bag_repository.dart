@@ -1,5 +1,6 @@
+import '../../../core/utils/geo.dart';
+import '../../business/data/mock_businesses.dart';
 import '../domain/bag.dart';
-import '../domain/bag_category.dart';
 import 'bag_repository.dart';
 
 /// Backend hazır olana kadar kullanılan örnek veri kaynağı.
@@ -10,10 +11,14 @@ import 'bag_repository.dart';
 class MockBagRepository implements BagRepository {
   MockBagRepository({
     this.delay = const Duration(milliseconds: 300),
+    this.userLocation = GeoPoint.moda,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
   final Duration delay;
+
+  /// Mesafe hesabı için kullanıcının konumu.
+  final GeoPoint userLocation;
   final DateTime Function() _clock;
 
   /// Sipariş/iptal sonrası değişmiş kalan adetler (paket id → adet).
@@ -27,158 +32,142 @@ class MockBagRepository implements BagRepository {
   DateTime _minutesAgo(int minutes) =>
       _clock().subtract(Duration(minutes: minutes));
 
+  /// İşletme bilgileri (ad, kategori, adres, konum, puan) [mockBusinesses]
+  /// listesinden gelir; mesafe kullanıcının konumuna göre hesaplanır.
+  /// Supabase'de bu birleştirme yakınlık RPC'sinde yapılır.
+  Bag _bag({
+    required String id,
+    required String businessId,
+    required String description,
+    required DateTime pickupStart,
+    required DateTime pickupEnd,
+    required double originalPrice,
+    required double price,
+    required int remainingCount,
+    required DateTime createdAt,
+  }) {
+    final business = mockBusinessById(businessId);
+    return Bag(
+      id: id,
+      businessId: business.id,
+      businessName: business.name,
+      description: description,
+      category: business.category,
+      pickupStart: pickupStart,
+      pickupEnd: pickupEnd,
+      distanceKm: userLocation.distanceKmTo(business.location),
+      originalPrice: originalPrice,
+      price: price,
+      remainingCount: remainingCount,
+      createdAt: createdAt,
+      address: business.address,
+      latitude: business.latitude,
+      longitude: business.longitude,
+      rating: business.rating,
+      reviewCount: business.reviewCount,
+    );
+  }
+
   List<Bag> _bags() => [
-    Bag(
+    _bag(
       id: 'bag-1',
       businessId: 'biz-1',
-      businessName: 'Moda Fırını',
       description: 'Günün ekmek ve poğaçaları. Akşam elimizde ne kalırsa onu paketliyoruz.',
-      category: BagCategory.firin,
       pickupStart: _todayAt(19),
       pickupEnd: _todayAt(20),
-      distanceKm: 0.4,
       originalPrice: 180,
       price: 60,
       remainingCount: 3,
       createdAt: _minutesAgo(95),
-      address: 'Moda Caddesi, Kadıköy',
-      latitude: 40.9866,
-      longitude: 29.0254,
-      rating: 4.7,
-      reviewCount: 128,
     ),
-    Bag(
+    _bag(
       id: 'bag-2',
       businessId: 'biz-2',
-      businessName: 'Bahariye Pastanesi',
       description: 'Vitrinde kalan pasta dilimleri ve kurabiyeler. Her gün taze üretiyoruz, ertesi güne bırakmıyoruz.',
-      category: BagCategory.pastane,
       pickupStart: _todayAt(20),
       pickupEnd: _todayAt(21),
-      distanceKm: 0.6,
       originalPrice: 240,
       price: 80,
       remainingCount: 1,
       createdAt: _minutesAgo(60),
-      address: 'Bahariye Caddesi, Kadıköy',
-      latitude: 40.9890,
-      longitude: 29.0290,
-      rating: 4.8,
-      reviewCount: 214,
     ),
-    Bag(
+    _bag(
       id: 'bag-3',
       businessId: 'biz-3',
-      businessName: 'Caferağa Lokantası',
       description: 'Günün tencere yemeklerinden kalanları karışık porsiyon olarak hazırlıyoruz. Genelde bir ana yemek, pilav ve bir yan yemek oluyor.',
-      category: BagCategory.restoran,
       pickupStart: _todayAt(20, 30),
       pickupEnd: _todayAt(21, 30),
-      distanceKm: 0.9,
       originalPrice: 270,
       price: 90,
       remainingCount: 4,
       createdAt: _minutesAgo(5),
-      address: 'Caferağa Mahallesi, Kadıköy',
-      latitude: 40.9855,
-      longitude: 29.0275,
-      rating: 4.5,
-      reviewCount: 86,
     ),
-    Bag(
+    _bag(
       id: 'bag-4',
       businessId: 'biz-4',
-      businessName: 'Yeldeğirmeni Şarküteri',
       description: 'Son kullanma tarihi yaklaşan peynir, şarküteri ve mezelerden bir seçki. Hepsini soğuk zincirde saklıyoruz.',
-      category: BagCategory.market,
       pickupStart: _todayAt(21),
       pickupEnd: _todayAt(22),
-      distanceKm: 1.3,
       originalPrice: 300,
       price: 100,
       remainingCount: 2,
       createdAt: _minutesAgo(40),
-      address: 'Karakolhane Caddesi, Yeldeğirmeni',
-      latitude: 40.9945,
-      longitude: 29.0270,
-      rating: 4.6,
-      reviewCount: 57,
     ),
-    Bag(
+    _bag(
       id: 'bag-5',
       businessId: 'biz-5',
-      businessName: 'Kadife Sokak Kahvecisi',
       description: 'Gün içinde satılmayan sandviç ve tatlılarımız. Sabah hazırladıklarımızı akşam size ayırıyoruz.',
-      category: BagCategory.kafe,
       pickupStart: _todayAt(18, 30),
       pickupEnd: _todayAt(19, 30),
-      distanceKm: 0.7,
       originalPrice: 165,
       price: 55,
       remainingCount: 5,
       createdAt: _minutesAgo(120),
-      address: 'Kadife Sokak, Kadıköy',
-      latitude: 40.9878,
-      longitude: 29.0280,
-      rating: 4.4,
-      reviewCount: 92,
     ),
-    Bag(
+    _bag(
       id: 'bag-6',
       businessId: 'biz-6',
-      businessName: 'Altıyol Börekçisi',
       description: 'Gün boyu açtığımız böreklerden kalanlar. Su böreği, kol böreği ya da ıspanaklı çıkabilir.',
-      category: BagCategory.firin,
       pickupStart: _todayAt(17),
       pickupEnd: _todayAt(18),
-      distanceKm: 1.1,
       originalPrice: 150,
       price: 50,
       remainingCount: 2,
       createdAt: _minutesAgo(15),
-      address: 'Altıyol, Kadıköy',
-      latitude: 40.9907,
-      longitude: 29.0293,
-      rating: 4.3,
-      reviewCount: 143,
     ),
-    Bag(
+    _bag(
       id: 'bag-7',
       businessId: 'biz-7',
-      businessName: 'Rıhtım Ocakbaşı',
       description: 'Akşam servisinden kalan ızgara ve pilav. Paketleri kapanıştan hemen önce hazırlıyoruz.',
-      category: BagCategory.restoran,
       pickupStart: _todayAt(22),
       pickupEnd: _todayAt(23),
-      distanceKm: 1.6,
       originalPrice: 330,
       price: 110,
       remainingCount: 1,
       createdAt: _minutesAgo(25),
-      address: 'Rıhtım Caddesi, Kadıköy',
-      latitude: 40.9915,
-      longitude: 29.0230,
-      rating: 4.6,
-      reviewCount: 301,
     ),
-    Bag(
+    _bag(
       id: 'bag-8',
       businessId: 'biz-8',
-      businessName: 'Moda Manav & Market',
       description: 'Görüntüsü kusurlu ama tazeliğini koruyan mevsim meyve ve sebzeleri. Kasayı her gün yeniden dolduruyoruz.',
-      category: BagCategory.market,
       pickupStart: _todayAt(20),
       pickupEnd: _todayAt(21, 30),
-      distanceKm: 0.5,
       originalPrice: 210,
       price: 70,
       remainingCount: 0,
       createdAt: _minutesAgo(180),
-      address: 'Moda Caddesi, Kadıköy',
-      latitude: 40.9840,
-      longitude: 29.0262,
-      rating: 4.2,
-      reviewCount: 39,
+    ),
+    // Aynı işletmenin ikinci paketi: favori ve günlük sınır işletme bazlıdır.
+    _bag(
+      id: 'bag-9',
+      businessId: 'biz-1',
+      description: 'Kapanışa yakın kalan tatlı çörek ve kurabiyeler. Ekmek paketinden ayrı hazırlanır.',
+      pickupStart: _todayAt(20),
+      pickupEnd: _todayAt(21),
+      originalPrice: 135,
+      price: 45,
+      remainingCount: 2,
+      createdAt: _minutesAgo(30),
     ),
   ];
 

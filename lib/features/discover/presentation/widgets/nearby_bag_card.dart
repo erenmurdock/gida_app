@@ -50,7 +50,7 @@ class NearbyBagCard extends StatelessWidget {
                     Positioned(
                       right: 2,
                       top: 2,
-                      child: FavoriteButton(bagId: bag.id),
+                      child: FavoriteButton(businessId: bag.businessId),
                     ),
                   ],
                 ),

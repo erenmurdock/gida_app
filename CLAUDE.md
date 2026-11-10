@@ -87,7 +87,11 @@ Kurallar:
 ## Veri modeli (özet)
 - users(id, ad, telefon, email, rol)
 - businesses(id, owner_id, ad, adres, konum geography(Point), kategori, onayli,
-  commission_rate, free_until)
+  commission_rate, free_until) — puan ve değerlendirme sayısı `reviews`'tan
+  hesaplanır (görünüm / RPC)
+- favorites(user_id, business_id, bildirim bool default true) — favoriler
+  paket değil İŞLETME bazlıdır; birincil anahtar (user_id, business_id).
+  `bildirim`: işletmenin paketi çıkınca push gönderilsin mi
 - bags(id, business_id, baslik, aciklama, normal_fiyat, satis_fiyati, adet,
   kalan_adet, teslim_baslangic, teslim_bitis, tarih)
 - orders(id, bag_id, user_id,
@@ -95,6 +99,11 @@ Kurallar:
   odeme_id, commission_rate, olusturma_zamani)
   — `commission_rate`: sipariş anındaki oran (işletmenin güncel oranından kopyalanır)
 - reviews(id, order_id, puan, yorum) — `puan` 1-5 (1. aşama), `yorum` 2. aşamada
+
+İstemci modelleri: `Business` (`business/domain`), `Bag` (`bag/domain`;
+`businessId` ile işletmeye bağlı, liste/detay için işletme adı, kategori,
+adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip döndürür),
+`Order` (`orders/domain`), `FavoriteBusiness` (`favorites/domain`, ekran modeli).
 
 ## İş kuralları
 - Paket içeriği sürprizdir; işletme sadece genel açıklama yazar. Bu bilgi
@@ -159,12 +168,16 @@ Tamamlananlar:
   - Sipariş onayı (`/order/:id`, alt barın üzerinde): QR (qr_flutter, içerik
     `{orderId, pickupCode}` JSON), 6 haneli teslim kodu, teslim/adres kartı,
     "Siparişlerime git", onay diyaloglu iptal (süre geçtiyse yalnızca not).
-- Veri: `MockBagRepository` (8 Kadıköy işletmesi, 300ms gecikme, kalan adet
-  bellekte; `tryReserve`/`release`), `MockOrderRepository` (bellekte; tükendi,
+- Veri: `mockBusinesses` (`business/data`, 9 Kadıköy işletmesi; "Kadıköy
+  Simitçisi"nin bugün paketi yok), `MockBagRepository` (9 paket, işletme
+  bilgileri `mockBusinesses`'tan; Moda Fırını'nın 2 paketi var; mesafe
+  `GeoPoint.moda`'dan haversine ile; 300ms gecikme, kalan adet bellekte;
+  `tryReserve`/`release`), `MockBusinessRepository`, `MockOrderRepository` (bellekte; tükendi,
   rezervasyon süresi, işletme başı günlük 2 paket sınırı, iptal süresi
   kontrolleri ve `OrderException` alt türleri), `MockPaymentService` (1,5 sn,
-  "Kart •••• 4242"). `Bag` ve `Order` `businessId` taşır (günlük sınır için).
-  Favoriler (Keşfet ve detay aynı durumu paylaşır), test için `clockProvider`.
+  "Kart •••• 4242"). `Bag` ve `Order` `businessId` taşır (günlük sınır ve
+  favoriler işletme bazlı). Test için `clockProvider`. `nearbyBagsProvider`
+  `bag/presentation/providers` altında (Keşfet, Siparişler, Favoriler ortak).
   Testlerde `mockBagRepositoryProvider` ezilir; sipariş mock'u da onu kullanır.
 - Siparişlerim sekmesi (`orders/presentation/orders_screen.dart`):
   "Aktif (n)" / "Geçmiş" seçici.
@@ -181,10 +194,22 @@ Tamamlananlar:
 - GEÇİCİ (TODO isletme-modu): debug modunda aktif sipariş kartına uzun basınca
   sipariş `teslimEdildi` olur (`OrderActions.debugMarkPickedUp`). İşletme QR
   okuma gelince kaldırılacak.
+- Favoriler sekmesi (`favorites/presentation/favorites_screen.dart`):
+  İŞLETME bazlı. `favoritesProvider` (işletme id → bildirim açık mı; iyimser
+  güncelleme), açılışta `GidaApp` içinde yüklenir. Keşfet kartı, detay ve
+  Favoriler'deki kalpler aynı durumu paylaşır (aynı işletmenin tüm paketleri).
+  Kart: kategori kutusu (paket yoksa gri), puan · kategori · mesafe, kalp
+  (çıkar + "Geri al" SnackBar). Alt kutu: "Bugün X paket var" / "Son 1 paket"
+  + saat + fiyat (dokununca en yakın teslim saatli paketin detayı);
+  "Bugünkü paketler tükendi" (kart soluk); "Bugün paket yok" + bildirim
+  anahtarı (kesik çizgili, dokunulmaz). Sıralama: paketi olanlar (teslim
+  saatine göre) → tükenenler → paketsizler. Boş durum → "Paketleri keşfet".
+- Ortak boş durum bileşeni `core/widgets/empty_state.dart`; konum yardımcıları
+  `core/utils/geo.dart` (`GeoPoint`, `userLocationProvider`).
 - Tarih biçimi `Formatters.orderDate` ("Bugün", "Dün", "3 Kasım"); Türkçe ay
   adları için `main` `initializeDateFormatting('tr_TR')` çağırır.
 - Testler: repository'ler, sipariş iş kuralları, `OrderActions` (iade),
-  puanlama, geri sayım/tarih biçimleri, tasarruf hesabı, biçimlendiriciler,
+  puanlama, favoriler (işletme bazlı kalp, sıralama, geri al, boş durum), geri sayım/tarih biçimleri, tasarruf hesabı, biçimlendiriciler,
   ekran testleri (boş durumlar dahil) ve uçtan uca rezervasyon/iptal akışı.
 
 Bilinen eksikler:
@@ -197,11 +222,13 @@ Bilinen eksikler:
 - Komisyon oranı mock'ta sabit 0 (ücretsiz dönem); `businesses` tablosu yok.
 - Siparişler yalnızca bellekte; uygulama kapanınca silinir. Süresi geçen
   `odendi` siparişler yalnızca listede "geçmiş"e düşer, `gelmedi` yapılmaz.
-- Ara, Favoriler, Profil ekranları boş (yalnızca başlık).
+- Ara ve Profil ekranları boş (yalnızca başlık).
 - Puan yalnızca bellekte (`Order.rating`); Supabase'de `reviews` tablosuna
   yazılacak. Yazılı yorum 2. aşamada.
-- Favoriler yalnızca bellekte; uygulama kapanınca silinir.
-- Konum sabit ("Moda, Kadıköy"); geolocator ve harita (flutter_map) yok.
+- Favoriler ve bildirim tercihleri yalnızca bellekte; uygulama kapanınca
+  silinir. "Paket çıkınca bildirim" anahtarı yalnızca tercihi kaydeder; push
+  bildirimi 2. aşamada.
+- Konum sabit (`GeoPoint.moda`); geolocator ve harita (flutter_map) yok.
   Sipariş onayında mesafe gösterilmiyor (yalnızca "Adres").
 - İşlevsiz butonlar: konum seçici, bildirimler, paylaş, ödeme yöntemi
   "Değiştir" ("Yakında"), "Tümünü gör" (şimdilik Ara'ya gider).

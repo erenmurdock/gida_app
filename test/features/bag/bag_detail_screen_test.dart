@@ -94,7 +94,10 @@ void main() {
 
     await tester.tap(find.byTooltip('Geri'));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    // Favori işletme bazlı: Moda Fırını'nın iki paketinin kalbi de dolu.
+    expect(find.byIcon(Icons.favorite), findsNWidgets(2));
+    // Repository'ye yazma (mock gecikmesi) bitsin.
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('paylaş "Yakında" gösterir', (tester) async {

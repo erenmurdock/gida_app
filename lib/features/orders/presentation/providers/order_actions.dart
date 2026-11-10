@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../bag/domain/bag.dart';
 import '../../../bag/presentation/providers/bag_providers.dart';
-import '../../../discover/presentation/providers/discover_providers.dart';
 import '../../data/mock_order_repository.dart';
 import '../../domain/order.dart';
 import '../../domain/order_exception.dart';

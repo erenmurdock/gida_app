@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_router.dart';
 import '../../orders/presentation/providers/order_providers.dart';
-import 'providers/discover_providers.dart';
+import '../../bag/presentation/providers/bag_providers.dart';
 import 'widgets/active_order_section.dart';
 import 'widgets/category_chips.dart';
 import 'widgets/discover_header.dart';

@@ -4,6 +4,7 @@ import 'package:intl/date_symbol_data_local.dart';
 
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'features/favorites/presentation/providers/favorites_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,6 +18,8 @@ class GidaApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
+    // Favoriler açılışta paketlerle birlikte yüklensin; kalpler boş başlamasın.
+    ref.listen(favoritesProvider, (_, _) {});
     return MaterialApp.router(
       title: 'Gıda App',
       debugShowCheckedModeBanner: false,

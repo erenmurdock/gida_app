@@ -5,12 +5,6 @@ import '../../../bag/domain/bag.dart';
 import '../../../bag/domain/bag_category.dart';
 import '../../../bag/presentation/providers/bag_providers.dart';
 
-/// Yakındaki tüm paketler, mesafeye göre sıralı.
-final nearbyBagsProvider = FutureProvider<List<Bag>>((ref) async {
-  final bags = await ref.watch(bagRepositoryProvider).getNearbyBags();
-  return [...bags]..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
-});
-
 /// Seçili kategori; `null` = "Tümü".
 final selectedCategoryProvider = StateProvider<BagCategory?>((ref) => null);
 

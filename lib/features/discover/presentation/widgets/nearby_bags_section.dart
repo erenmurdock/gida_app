@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/widgets/error_retry.dart';
 import '../../../../core/widgets/skeleton_box.dart';
+import '../../../bag/presentation/providers/bag_providers.dart';
 import '../providers/discover_providers.dart';
 import 'empty_category_message.dart';
 import 'nearby_bag_card.dart';

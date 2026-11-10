@@ -2,19 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../favorites/presentation/providers/favorite_ids_provider.dart';
+import '../../../favorites/presentation/providers/favorites_providers.dart';
 
 /// Kart üzerindeki favori kalp butonu. Görünür daire 32px, dokunma alanı 44px.
 class FavoriteButton extends ConsumerWidget {
-  const FavoriteButton({super.key, required this.bagId});
+  const FavoriteButton({super.key, required this.businessId});
 
-  final String bagId;
+  /// Kalp paketin işletmesini favorilere ekler/çıkarır.
+  final String businessId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isFavorite = ref.watch(
-      favoriteIdsProvider.select((ids) => ids.contains(bagId)),
-    );
+    final isFavorite = ref.watch(isFavoriteBusinessProvider(businessId));
     return Semantics(
       button: true,
       selected: isFavorite,
@@ -22,7 +21,7 @@ class FavoriteButton extends ConsumerWidget {
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => ref.read(favoriteIdsProvider.notifier).toggle(bagId),
+        onTap: () => ref.read(favoritesProvider.notifier).toggle(businessId),
         child: SizedBox(
           width: 44,
           height: 44,

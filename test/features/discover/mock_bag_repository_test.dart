@@ -11,10 +11,10 @@ void main() {
       MockBagRepository(delay: Duration.zero, clock: () => fixedNow);
 
   group('MockBagRepository', () {
-    test('6-8 adet geçerli paket döndürür', () async {
+    test('6-10 adet geçerli paket döndürür', () async {
       final bags = await repo().getNearbyBags();
 
-      expect(bags.length, inInclusiveRange(6, 8));
+      expect(bags.length, inInclusiveRange(6, 10));
       expect(bags.map((b) => b.id).toSet().length, bags.length);
       for (final bag in bags) {
         expect(bag.price, lessThan(bag.originalPrice));
