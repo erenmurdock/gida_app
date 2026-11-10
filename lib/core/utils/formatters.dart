@@ -11,6 +11,7 @@ abstract final class Formatters {
   static final _time = DateFormat('HH:mm');
   static final _dayMonth = _turkishDateFormat('d MMMM');
   static final _dayMonthYear = _turkishDateFormat('d MMMM y');
+  static final _monthYear = _turkishDateFormat('MMMM y');
 
   /// Türkçe ay adları için yerel veri gerekir. `main` bunu bekleyerek yükler;
   /// testler gibi `main`'siz çalışmalar için burada da yüklenir (yerel veri
@@ -92,6 +93,33 @@ abstract final class Formatters {
     if (hours == 0) return '$rest dk sonra';
     if (rest == 0) return '$hours sa sonra';
     return '$hours sa $rest dk sonra';
+  }
+
+  /// Üyelik başlangıcı: "Ekim 2026'dan beri üye", "Mart 2027'den beri üye".
+  static String memberSince(DateTime date) =>
+      "${_monthYear.format(date)}'${_ablativeSuffix(date.year)} beri üye";
+
+  /// Sayının okunuşunun son kelimesine göre ayrılma hâli eki:
+  /// 2026 (altı) → "dan", 2027 (yedi) → "den", 2030 (otuz) → "dan",
+  /// 2040 (kırk) → "tan", 2100 (yüz) → "den", 2000 (bin) → "den".
+  static String _ablativeSuffix(int n) {
+    final unit = n % 10;
+    if (unit != 0) {
+      // bir, iki, üç, dört, beş, altı, yedi, sekiz, dokuz
+      const units = [
+        '', 'den', 'den', 'ten', 'ten', 'ten', 'dan', 'den', 'den', 'dan', //
+      ];
+      return units[unit];
+    }
+    final ten = n % 100 ~/ 10;
+    if (ten != 0) {
+      // on, yirmi, otuz, kırk, elli, altmış, yetmiş, seksen, doksan
+      const tens = [
+        '', 'dan', 'den', 'dan', 'tan', 'den', 'tan', 'ten', 'den', 'dan', //
+      ];
+      return tens[ten];
+    }
+    return 'den'; // yüz, bin
   }
 
   /// Saate Türkçe yönelme hâli eki ekler: "17:00'ye", "19:00'a", "18:30'a".

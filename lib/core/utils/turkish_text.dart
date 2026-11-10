@@ -25,6 +25,20 @@ abstract final class TurkishText {
     return buffer.toString();
   }
 
+  /// Türkçe büyük harfe çevirir: "i" → "İ", "ı" → "I".
+  static String upper(String text) {
+    final buffer = StringBuffer();
+    for (final unit in text.codeUnits) {
+      final char = String.fromCharCode(unit);
+      buffer.write(switch (char) {
+        'i' => 'İ',
+        'ı' => 'I',
+        _ => char.toUpperCase(),
+      });
+    }
+    return buffer.toString();
+  }
+
   /// Aramayı kelimelere böler (katlanmış hâlde, boşlar atılır).
   static List<String> words(String query) =>
       fold(query)

@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
-import 'core/location/location_providers.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/favorites/presentation/providers/favorites_providers.dart';
+import 'features/profile/presentation/providers/location_preference_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,8 +21,9 @@ class GidaApp extends ConsumerWidget {
     final router = ref.watch(appRouterProvider);
     // Favoriler açılışta paketlerle birlikte yüklensin; kalpler boş başlamasın.
     ref.listen(favoritesProvider, (_, _) {});
-    // Konum izni açılışta istenir; verilmezse Moda varsayılanı kullanılır.
-    ref.listen(userLocationProvider, (_, _) {});
+    // "Mevcut konumum" seçiliyse konum izni açılışta istenir; verilmezse
+    // Moda kullanılır. Semt seçiliyse izin istenmez.
+    ref.listen(activeLocationProvider, (_, _) {});
     return MaterialApp.router(
       title: 'Gıda App',
       debugShowCheckedModeBanner: false,

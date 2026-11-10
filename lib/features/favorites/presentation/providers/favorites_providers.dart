@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/utils/clock.dart';
-import '../../../../core/location/location_providers.dart';
+import '../../../profile/presentation/providers/location_preference_providers.dart';
 import '../../../bag/domain/bag.dart';
 import '../../../bag/presentation/providers/bag_providers.dart';
 import '../../../business/presentation/providers/business_providers.dart';
@@ -91,7 +91,7 @@ final favoriteBusinessesProvider = Provider<AsyncValue<List<FavoriteBusiness>>>(
     final favorites = ref.watch(favoritesProvider);
     final bags = ref.watch(nearbyBagsProvider);
     final now = ref.watch(clockProvider)();
-    final location = ref.watch(userLocationProvider);
+    final location = ref.watch(activeLocationProvider);
 
     final notifyById = favorites.value;
     if (notifyById == null) return _pending(favorites);

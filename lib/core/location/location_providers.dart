@@ -7,32 +7,31 @@ final locationServiceProvider = Provider<LocationService>(
   (ref) => const GeolocatorLocationService(),
 );
 
-/// Kullanıcının konumu. [GeoPoint.moda] ile başlar; cihaz konumu gelirse
-/// güncellenir. İzin verilmezse sessizce varsayılanda kalır.
-final userLocationProvider = NotifierProvider<UserLocation, GeoPoint>(
-  UserLocation.new,
+/// Cihazın konumu (geolocator). Henüz alınamadıysa, izin verilmediyse veya
+/// konum servisi kapalıysa `null`.
+///
+/// Mesafe hesaplarında doğrudan kullanılmaz; kullanıcının seçtiği konumu
+/// ("Mevcut konumum" veya bir semt) veren `activeLocationProvider`
+/// (`features/profile`) kullanılır. O provider bunu yalnızca "Mevcut konumum"
+/// seçiliyken okur; böylece semt seçen kullanıcıdan konum izni istenmez.
+final deviceLocationProvider = NotifierProvider<DeviceLocation, GeoPoint?>(
+  DeviceLocation.new,
 );
 
-class UserLocation extends Notifier<GeoPoint> {
+class DeviceLocation extends Notifier<GeoPoint?> {
   @override
-  GeoPoint build() {
+  GeoPoint? build() {
     _locate();
-    return GeoPoint.moda;
+    return null;
   }
 
-  Future<void> _locate() async {
+  Future<GeoPoint?> _locate() async {
     final location = await ref.read(locationServiceProvider).currentLocation();
     if (location != null && ref.mounted) state = location;
+    return ref.mounted ? state : location;
   }
 
-  /// "Konumuma git": konumu yeniden ister, güncel konumu döndürür.
-  Future<GeoPoint> refresh() async {
-    await _locate();
-    return state;
-  }
+  /// Konumu yeniden ister; alınamazsa bilinen son konumu (o da yoksa `null`)
+  /// döndürür.
+  Future<GeoPoint?> refresh() => _locate();
 }
-
-/// Kullanıcının konumundan bir noktaya mesafe, km.
-final distanceKmProvider = Provider.family<double, GeoPoint>(
-  (ref, point) => ref.watch(userLocationProvider).distanceKmTo(point),
-);

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/router/app_router.dart';
 import '../../orders/presentation/providers/order_providers.dart';
 import '../../bag/presentation/providers/bag_providers.dart';
+import '../../profile/presentation/providers/location_preference_providers.dart';
 import 'widgets/active_order_section.dart';
 import 'widgets/category_chips.dart';
 import 'widgets/discover_header.dart';
@@ -36,10 +37,12 @@ class DiscoverScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.only(top: 12, bottom: 24),
             children: [
-              const Padding(
+              Padding(
                 padding: _gutter,
-                // Gerçek konum geolocator ile eklenecek.
-                child: DiscoverHeader(locationName: 'Moda, Kadıköy'),
+                child: DiscoverHeader(
+                  locationName: ref.watch(locationLabelProvider),
+                  onLocationTap: () => context.push(AppRoutes.profileLocation),
+                ),
               ),
               const SizedBox(height: 20),
               Padding(

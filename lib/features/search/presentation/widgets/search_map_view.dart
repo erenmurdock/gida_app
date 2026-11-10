@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../../core/constants/map_constants.dart';
 import '../../../../core/location/location_providers.dart';
+import '../../../profile/presentation/providers/location_preference_providers.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/geo.dart';
 import '../../../bag/domain/bag.dart';
@@ -41,8 +42,14 @@ class _SearchMapViewState extends ConsumerState<SearchMapView> {
   }
 
   Future<void> _goToMyLocation() async {
-    final location = await ref.read(userLocationProvider.notifier).refresh();
+    // Cihaz konumu alınırsa "Mevcut konumum"a geçilir; alınamazsa seçili
+    // konum (semt veya Moda) korunur ve harita oraya döner.
+    final device = await ref.read(deviceLocationProvider.notifier).refresh();
     if (!mounted) return;
+    if (device != null) {
+      ref.read(locationPreferenceProvider.notifier).useCurrentLocation();
+    }
+    final location = ref.read(activeLocationProvider);
     _mapController.move(_latLng(location), MapConstants.defaultZoom);
   }
 
@@ -87,7 +94,7 @@ class _SearchMapViewState extends ConsumerState<SearchMapView> {
 
   @override
   Widget build(BuildContext context) {
-    final userLocation = ref.watch(userLocationProvider);
+    final userLocation = ref.watch(activeLocationProvider);
     final showTiles = ref.watch(mapTilesEnabledProvider);
     final selected = _selected;
     final shifts = _spread(widget.bags);

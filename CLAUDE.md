@@ -218,11 +218,50 @@ Tamamlananlar:
   edilebilir paketler; Türkçe büyük/küçük harf ve aksan katlama
   `core/utils/turkish_text.dart`. `Bag.tags` (`BagTags`: vegan, vejetaryen,
   glutensiz).
-- Konum: `core/location/` — `LocationService` (geolocator; izin yoksa/servis
-  kapalıysa/hata olursa `null`), `userLocationProvider` (Moda ile başlar,
-  açılışta `GidaApp` izni ister), `distanceKmProvider`. Mesafe artık modelde
-  tutulmuyor, kullanıcının konumundan hesaplanıyor. Android/iOS konum ve
-  internet izin metinleri eklendi.
+- Konum iki katmanlı:
+  - `core/location/`: `LocationService` (geolocator; izin yoksa/servis
+    kapalıysa/hata olursa `null`) ve `deviceLocationProvider` (cihaz konumu,
+    alınamadıysa `null`). Mesafe hesabında doğrudan kullanılmaz.
+  - `profile/presentation/providers/location_preference_providers.dart`:
+    `locationPreferenceProvider` ("Mevcut konumum" (varsayılan) veya
+    `District.all`: Moda, Kadıköy merkez, Yeldeğirmeni, Fenerbahçe, Göztepe;
+    model `profile/domain/location_preference.dart`), `activeLocationProvider`
+    (semt → onun koordinatı; değilse cihaz konumu, o da yoksa Moda),
+    `locationLabelProvider` (Keşfet başlığı ve Profil'deki ad) ve
+    `distanceKmProvider`. Keşfet, Ara (liste + harita), Favoriler ve detaydaki
+    mesafe/sıralama bunları kullanır. Cihaz konumu yalnızca "Mevcut konumum"
+    seçiliyken istenir; açılışta `GidaApp` `activeLocationProvider`'ı dinler.
+    Haritada "Konumuma git" cihaz konumu alınırsa "Mevcut konumum"a geçer.
+  - Mesafe modelde tutulmuyor. Android/iOS konum ve internet izin metinleri
+    var.
+- Profil sekmesi (`profile/presentation/profile_screen.dart`, tasarım
+  `design/profil.png`): avatar (baş harfler, `initialsOf`), ad soyad,
+  `Formatters.memberSince` ("Ekim 2026'dan beri üye"; ek yılın okunuşuna
+  göre), düzenle butonu; etki kartları ("X paket kurtardın", "Y ₺ tasarruf
+  ettin"; Siparişlerim > Geçmiş ile aynı `OrderHistorySummary`); "İşletme
+  sahibi misin?" kartı (→ `/isletme`, "İşletme modu yakında"); "Hesap" ve
+  "Destek ve yasal" grupları (`SettingsGroup`/`SettingsTile`, satır ≥ 50px);
+  "Çıkış yap" (onay diyaloğu → şimdilik yalnızca SnackBar). Hesap silinince
+  "Oturum açık değil" durumu.
+  - Alt sayfalar (kök navigator'da, alt barın üzerinde; `SubpageScaffold`,
+    geri butonu yığın boşsa Profil'e gider): `/profil/bilgiler` (form +
+    doğrulama `ProfileValidators`: ad boş olamaz, e-posta biçimi, Türkiye cep
+    telefonu → "+90 5xx xxx xx xx"; en altta "Hesabımı sil" → silinecekleri
+    anlatan onay → `deleteAccount`), `/profil/odeme` (kayıtlı kart, "Kart
+    ekle" → "Yakında"), `/profil/konum` (Keşfet başlığındaki konum da buraya
+    açar), `/profil/bildirimler` (3 anahtar, iyimser kayıt), `/profil/yardim`
+    (SSS, `profile/domain/faq.dart`, iş kurallarından), `/profil/yasal`
+    (taslak uyarılı yer tutucu, `profile/domain/legal_text.dart`).
+  - Veri: `AppUser`, `UserRepository` (`getCurrentUser`, `updateProfile`,
+    `deleteAccount`, `signOut`) + `MockUserRepository` (Deniz Kaya, üyelik
+    3 Ekim 2026), `currentUserProvider` (oturum yoksa `null`);
+    `NotificationSettings` (`favoriteNewBag` ve `pickupReminder` açık,
+    `campaigns` kapalı) + `MockNotificationSettingsRepository`,
+    `notificationSettingsProvider`. Supabase Auth'a geçişte yalnızca
+    `userRepositoryProvider` / `notificationSettingsRepositoryProvider`
+    değişir (eşleme `user_repository.dart` yorumunda).
+- Ortak onay diyaloğu `core/widgets/confirm_dialog.dart` (`showConfirmDialog`);
+  Türkçe büyük harf `TurkishText.upper`.
 - Ortak boş durum bileşeni `core/widgets/empty_state.dart` (`message`
   isteğe bağlı); `GeoPoint` `core/utils/geo.dart`.
 - Tarih biçimi `Formatters.orderDate` ("Bugün", "Dün", "3 Kasım"); Türkçe ay
@@ -231,8 +270,11 @@ Tamamlananlar:
   puanlama, favoriler (işletme bazlı kalp, sıralama, geri al, boş durum), geri sayım/tarih biçimleri, tasarruf hesabı, biçimlendiriciler,
   ekran testleri (boş durumlar dahil) ve uçtan uca rezervasyon/iptal akışı,
   arama/filtre/sıralama (`bag_search_test`), Türkçe metin katlama ve Ara
-  ekranı (liste, filtre paneli, harita). 117 test; tüm paket birlikte
-  ~15-60 sn'de geçiyor. Test kuralları:
+  ekranı (liste, filtre paneli, harita), profil (baş harfler, üyelik tarihi
+  ve eki, form doğrulamaları, kullanıcı/bildirim repository'leri, konum
+  tercihi, konum seçiminin Keşfet mesafesini değiştirmesi, hesap silme onayı,
+  çıkış, alt sayfalar). 147 test; tüm paket birlikte ~15-60 sn'de geçiyor.
+  Test kuralları:
   - `flutter test` her zaman `timeout 300 flutter test` ile çalıştırılır.
   - Harita testlerinde `mapTilesEnabledProvider` `false` ile ezilir (karo
     isteği yok); `locationServiceProvider` sahte servisle ezilir.
@@ -240,6 +282,9 @@ Tamamlananlar:
     yanıtlar.
   - Her test kendi `ProviderScope`'unu ve mock repository'lerini kurar;
     testler arası paylaşılan durum yoktur.
+  - `pumpAndSettle` yalnızca sonsuz animasyon yokken; mock gecikmeleri için
+    önce `pump(Duration)`. Uzun listelerde ekran dışı öğeler kurulmaz:
+    `ensureVisible` yerine `scrollUntilVisible`.
   - (11.11.2026) "Testler birlikte donuyor" sorunu yeniden üretilemedi;
     kod tarafında neden bulunmadı, en olası neden o sıradaki dolu disktir
     (test derleme çıktıları yazılamıyordu).
@@ -254,7 +299,16 @@ Bilinen eksikler:
 - Komisyon oranı mock'ta sabit 0 (ücretsiz dönem); `businesses` tablosu yok.
 - Siparişler yalnızca bellekte; uygulama kapanınca silinir. Süresi geçen
   `odendi` siparişler yalnızca listede "geçmiş"e düşer, `gelmedi` yapılmaz.
-- Profil ekranı boş (yalnızca başlık).
+- Gerçek giriş yok: tek mock kullanıcı. "Çıkış yap" yalnızca SnackBar
+  gösterir; hesap silme yalnızca mock kullanıcıyı siler (siparişler,
+  favoriler, tercihler bellekte kalır). Supabase'de silme bir Edge Function
+  ile kullanıcıyı ve ilişkili verileri silmeli. Profil güncellemesinde
+  e-posta/telefon doğrulaması (doğrulama e-postası/SMS) yok.
+- Profil bilgileri, bildirim tercihleri ve konum tercihi yalnızca bellekte.
+  Bildirim tercihleri push gönderimine bağlı değil (2. aşama).
+- "Kart ekle" ve ödeme yöntemi "Değiştir" işlevsiz ("Yakında"). KVKK ve
+  kullanım koşulları metni taslak; yayın öncesi hukuki metin gerekli.
+- İşletme modu yalnızca "yakında" sayfası.
 - Arama istemcide süzülüyor; Supabase'de metin ve mesafe süzmesi RPC'ye
   taşınmalı. Arama/filtre durumu yalnızca bellekte.
 - Puan yalnızca bellekte (`Order.rating`); Supabase'de `reviews` tablosuna
@@ -264,8 +318,10 @@ Bilinen eksikler:
   bildirimi 2. aşamada.
 - Harita yalnızca Ara sekmesinde; Keşfet'te harita yok. OSM'nin ücretsiz
   karo sunucusu kullanılıyor (kullanım artarsa ücretli sağlayıcıya geçilmeli).
-  Konum seçici yok. Sipariş onayında mesafe gösterilmiyor (yalnızca "Adres").
-- İşlevsiz butonlar: konum seçici, bildirimler, paylaş, ödeme yöntemi
+  Semt listesi sabit (5 Kadıköy semti); adres arama/ters geocoding yok
+  ("Mevcut konumum" seçiliyken ad olarak "Mevcut konumun" yazar). Sipariş
+  onayında mesafe gösterilmiyor (yalnızca "Adres").
+- İşlevsiz butonlar: Keşfet'teki bildirim zili, paylaş, ödeme yöntemi
   "Değiştir" ("Yakında"), "Tümünü gör" (şimdilik Ara'ya gider).
 - Teslim doğrulama (işletme QR okuma) yok; teslim yalnızca debug uzun
   basışıyla taklit ediliyor.
@@ -273,8 +329,8 @@ Bilinen eksikler:
 - Metinler kod içinde; ARB dosyalarına taşınmadı.
 - Nunito çalışma anında indiriliyor; assets'e gömülmedi. `google_fonts` ^8'de
   sabit (9.x mevcut Flutter sürümüyle derlenmiyor).
-- Görünüm, yol tarifi, QR okunabilirliği, konum izni ve harita karoları
-  gerçek cihazda doğrulanmadı.
+- Görünüm (Profil dahil), yol tarifi, QR okunabilirliği, konum izni ve
+  harita karoları gerçek cihazda doğrulanmadı.
 
 Sıradaki adım: işletme modu (paket ekleme, rezervasyon listesi, QR okuma ile
 teslim doğrulama), ardından Supabase + auth.

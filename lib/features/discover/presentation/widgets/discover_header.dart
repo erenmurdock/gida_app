@@ -4,15 +4,27 @@ import '../../../../core/theme/app_colors.dart';
 
 /// Konum bilgisi ve bildirim butonundan oluşan üst başlık.
 class DiscoverHeader extends StatelessWidget {
-  const DiscoverHeader({super.key, required this.locationName});
+  const DiscoverHeader({
+    super.key,
+    required this.locationName,
+    required this.onLocationTap,
+  });
 
   final String locationName;
+
+  /// Konum seçimi sayfasını açar.
+  final VoidCallback onLocationTap;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(child: _LocationSelector(locationName: locationName)),
+        Expanded(
+          child: _LocationSelector(
+            locationName: locationName,
+            onTap: onLocationTap,
+          ),
+        ),
         const _NotificationButton(),
       ],
     );
@@ -20,9 +32,10 @@ class DiscoverHeader extends StatelessWidget {
 }
 
 class _LocationSelector extends StatelessWidget {
-  const _LocationSelector({required this.locationName});
+  const _LocationSelector({required this.locationName, required this.onTap});
 
   final String locationName;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -32,8 +45,7 @@ class _LocationSelector extends StatelessWidget {
       label: 'Konumun: $locationName. Konumu değiştir',
       excludeSemantics: true,
       child: InkWell(
-        // Konum seçimi sonraki aşamada eklenecek.
-        onTap: () {},
+        onTap: onTap,
         borderRadius: BorderRadius.circular(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 44),

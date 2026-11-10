@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/location/location_providers.dart';
+import '../../../profile/presentation/providers/location_preference_providers.dart';
 import '../../../../core/utils/clock.dart';
 import '../../../bag/domain/bag.dart';
 import '../../../bag/domain/bag_category.dart';
@@ -54,7 +54,7 @@ class SearchFiltersNotifier extends Notifier<SearchFilters> {
 final searchPreviewProvider = Provider.autoDispose
     .family<AsyncValue<List<Bag>>, SearchFilters>((ref, filters) {
       final now = ref.watch(minuteClockProvider);
-      final location = ref.watch(userLocationProvider);
+      final location = ref.watch(activeLocationProvider);
       return ref
           .watch(nearbyBagsProvider)
           .whenData(

@@ -24,8 +24,8 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
 
     await tester.tap(find.text('Profil'));
-    await tester.pumpAndSettle();
-    expect(find.text('Profil'), findsNWidgets(3));
+    await _load(tester);
+    expect(find.text('Deniz Kaya'), findsOneWidget);
   });
 
   testWidgets('Keşfet: yükleniyor, sonra paketler', (tester) async {

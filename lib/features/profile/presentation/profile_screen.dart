@@ -1,12 +1,161 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../../core/widgets/placeholder_screen.dart';
+import '../../../core/router/app_router.dart';
+import '../../../core/widgets/confirm_dialog.dart';
+import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/error_retry.dart';
+import '../../orders/presentation/providers/order_providers.dart';
+import 'providers/location_preference_providers.dart';
+import 'providers/user_providers.dart';
+import 'widgets/business_owner_card.dart';
+import 'widgets/danger_text_button.dart';
+import 'widgets/impact_summary_row.dart';
+import 'widgets/profile_header.dart';
+import 'widgets/settings_group.dart';
+import 'widgets/settings_tile.dart';
 
-class ProfileScreen extends StatelessWidget {
+/// Profil sekmesi (tasarım: design/profil.png).
+class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(currentUserProvider);
+
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: user.when(
+          loading: () => const _ProfileBody(header: ProfileHeaderSkeleton()),
+          error: (_, _) => Center(
+            child: ErrorRetry(
+              message: 'Profil yüklenemedi.',
+              onRetry: () => ref.invalidate(currentUserProvider),
+            ),
+          ),
+          data: (user) => user == null
+              ? const _SignedOut()
+              : _ProfileBody(
+                  header: ProfileHeader(
+                    user: user,
+                    onEdit: () => context.push(AppRoutes.profilePersonalInfo),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileBody extends ConsumerWidget {
+  const _ProfileBody({required this.header});
+
+  final Widget header;
+
+  Future<void> _signOut(BuildContext context) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Çıkış yapılsın mı?',
+      content: const Text(
+        'Tekrar giriş yapana kadar siparişlerini göremezsin.',
+      ),
+      confirmLabel: 'Çıkış yap',
+      destructive: true,
+    );
+    if (!confirmed || !context.mounted) return;
+    // TODO(auth): Supabase Auth gelince `currentUserProvider.signOut` çağrılıp
+    // giriş ekranına yönlendirilecek.
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Giriş özelliği henüz yok; çıkış yakında eklenecek.'),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final last4 = ref.watch(paymentServiceProvider).savedMethod.last4;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      children: [
+        header,
+        const SizedBox(height: 18),
+        const ImpactSummaryRow(),
+        const SizedBox(height: 14),
+        BusinessOwnerCard(onTap: () => context.push(AppRoutes.businessMode)),
+        const SizedBox(height: 22),
+        SettingsGroup(
+          title: 'Hesap',
+          children: [
+            SettingsTile(
+              icon: Icons.person_outline,
+              title: 'Kişisel bilgiler',
+              onTap: () => context.push(AppRoutes.profilePersonalInfo),
+            ),
+            SettingsTile(
+              icon: Icons.credit_card_outlined,
+              title: 'Ödeme yöntemleri',
+              value: '•••• $last4',
+              onTap: () => context.push(AppRoutes.profilePayment),
+            ),
+            SettingsTile(
+              icon: Icons.location_on_outlined,
+              title: 'Konum',
+              value: ref.watch(locationLabelProvider),
+              onTap: () => context.push(AppRoutes.profileLocation),
+            ),
+            SettingsTile(
+              icon: Icons.notifications_none_rounded,
+              title: 'Bildirimler',
+              onTap: () => context.push(AppRoutes.profileNotifications),
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        SettingsGroup(
+          title: 'Destek ve yasal',
+          children: [
+            SettingsTile(
+              icon: Icons.help_outline,
+              title: 'Yardım ve sık sorulanlar',
+              onTap: () => context.push(AppRoutes.profileHelp),
+            ),
+            SettingsTile(
+              icon: Icons.shield_outlined,
+              title: 'KVKK ve kullanım koşulları',
+              onTap: () => context.push(AppRoutes.profileLegal),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        DangerTextButton(
+          label: 'Çıkış yap',
+          onPressed: () => _signOut(context),
+        ),
+      ],
+    );
+  }
+}
+
+/// Hesap silindikten sonra (giriş ekranı gelene kadar).
+class _SignedOut extends StatelessWidget {
+  const _SignedOut();
+
+  @override
   Widget build(BuildContext context) {
-    return const PlaceholderScreen(title: 'Profil');
+    return const Center(
+      child: SingleChildScrollView(
+        child: EmptyState(
+          icon: Icons.person_off_outlined,
+          title: 'Oturum açık değil',
+          message: 'Giriş yapma özelliği yakında eklenecek.',
+        ),
+      ),
+    );
   }
 }
