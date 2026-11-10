@@ -1,4 +1,3 @@
-import '../../orders/domain/active_order.dart';
 import '../domain/bag.dart';
 
 /// Paket verisinin kaynağı. Supabase'e geçişte yeni bir uygulama yazılır ve
@@ -9,7 +8,4 @@ abstract interface class BagRepository {
 
   /// Tek bir paket; bulunamazsa `null`.
   Future<Bag?> getBagById(String id);
-
-  /// Teslim alınmayı bekleyen sipariş; yoksa `null`.
-  Future<ActiveOrder?> getActiveOrder();
 }

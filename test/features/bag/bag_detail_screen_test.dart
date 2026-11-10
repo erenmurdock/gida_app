@@ -17,8 +17,8 @@ Widget _app(DateTime now) {
   return ProviderScope(
     overrides: [
       clockProvider.overrideWithValue(clock),
-      bagRepositoryProvider.overrideWithValue(
-        MockBagRepository(clock: clock, hasActiveOrder: false),
+      mockBagRepositoryProvider.overrideWithValue(
+        MockBagRepository(clock: clock),
       ),
     ],
     child: const GidaApp(),
@@ -97,11 +97,11 @@ void main() {
     expect(find.byIcon(Icons.favorite), findsOneWidget);
   });
 
-  testWidgets('rezerve et ve paylaş "Yakında" gösterir', (tester) async {
+  testWidgets('paylaş "Yakında" gösterir', (tester) async {
     await tester.pumpWidget(_app(_at(15)));
     await _openDetail(tester, 'Moda Fırını');
 
-    await tester.tap(find.text('Rezerve et ve öde'));
+    await tester.tap(find.byTooltip('Paylaş'));
     await tester.pump();
     expect(find.text('Yakında'), findsOneWidget);
   });

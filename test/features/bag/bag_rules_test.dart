@@ -9,6 +9,7 @@ import 'package:gida_app/features/bag/presentation/widgets/cancellation_note.dar
 Bag _bag({required DateTime start, required DateTime end, int remaining = 3}) =>
     Bag(
       id: 'x',
+      businessId: 'biz-x',
       businessName: 'Moda Fırını',
       description: '',
       category: BagCategory.firin,

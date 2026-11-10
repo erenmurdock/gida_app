@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_router.dart';
+import '../../orders/presentation/providers/order_providers.dart';
 import 'providers/discover_providers.dart';
 import 'widgets/active_order_section.dart';
 import 'widgets/category_chips.dart';
@@ -19,7 +20,7 @@ class DiscoverScreen extends ConsumerWidget {
   static const _gutter = EdgeInsets.symmetric(horizontal: 20);
 
   Future<Object?> _refresh(WidgetRef ref) {
-    ref.invalidate(activeOrderProvider);
+    ref.invalidate(activeOrdersProvider);
     return ref.refresh(nearbyBagsProvider.future);
   }
 
@@ -60,7 +61,7 @@ class DiscoverScreen extends ConsumerWidget {
               ),
               ActiveOrderSection(
                 padding: _gutter.copyWith(top: 16),
-                onTap: () => context.go(AppRoutes.orders),
+                onTap: (order) => context.push(AppRoutes.order(order.id)),
               ),
               const SizedBox(height: 16),
               const CategoryChips(padding: _gutter),

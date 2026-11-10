@@ -4,18 +4,12 @@ import 'package:flutter_riverpod/legacy.dart';
 import '../../../bag/domain/bag.dart';
 import '../../../bag/domain/bag_category.dart';
 import '../../../bag/presentation/providers/bag_providers.dart';
-import '../../../orders/domain/active_order.dart';
 
 /// Yakındaki tüm paketler, mesafeye göre sıralı.
 final nearbyBagsProvider = FutureProvider<List<Bag>>((ref) async {
   final bags = await ref.watch(bagRepositoryProvider).getNearbyBags();
   return [...bags]..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
 });
-
-/// Teslim alınmayı bekleyen sipariş; yoksa `null`.
-final activeOrderProvider = FutureProvider<ActiveOrder?>(
-  (ref) => ref.watch(bagRepositoryProvider).getActiveOrder(),
-);
 
 /// Seçili kategori; `null` = "Tümü".
 final selectedCategoryProvider = StateProvider<BagCategory?>((ref) => null);

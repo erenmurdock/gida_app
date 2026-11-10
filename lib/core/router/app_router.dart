@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/bag/presentation/bag_detail_screen.dart';
 import '../../features/discover/presentation/discover_screen.dart';
 import '../../features/favorites/presentation/favorites_screen.dart';
+import '../../features/orders/presentation/order_confirmation_screen.dart';
 import '../../features/orders/presentation/orders_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/search/presentation/search_screen.dart';
@@ -19,6 +20,10 @@ abstract final class AppRoutes {
   /// Paket detayı; alt barın üzerinde tam ekran açılır.
   static const bagDetail = '/bag/:id';
   static String bag(String id) => '/bag/${Uri.encodeComponent(id)}';
+
+  /// Sipariş onayı / teslim kodu; alt barın üzerinde tam ekran açılır.
+  static const orderDetail = '/order/:id';
+  static String order(String id) => '/order/${Uri.encodeComponent(id)}';
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -30,6 +35,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.bagDetail,
         builder: (context, state) =>
             BagDetailScreen(bagId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: AppRoutes.orderDetail,
+        builder: (context, state) =>
+            OrderConfirmationScreen(orderId: state.pathParameters['id']!),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

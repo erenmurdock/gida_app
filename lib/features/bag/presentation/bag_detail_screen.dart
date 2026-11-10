@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_router.dart';
 import '../../../core/utils/clock.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/utils/map_launcher.dart';
 import '../../../core/widgets/error_retry.dart';
+import '../../orders/presentation/checkout_sheet.dart';
 import '../domain/bag.dart';
 import 'providers/bag_providers.dart';
 import 'widgets/bag_contents_section.dart';
@@ -63,6 +65,14 @@ class _BagDetailView extends StatelessWidget {
       ..showSnackBar(const SnackBar(content: Text('Yakında')));
   }
 
+  /// Ödeme özetini açar; sipariş oluşursa detayın yerine onay ekranı gelir.
+  Future<void> _reserve(BuildContext context) async {
+    final order = await showCheckoutSheet(context, bag: bag);
+    if (order != null && context.mounted) {
+      context.pushReplacement(AppRoutes.order(order.id));
+    }
+  }
+
   Future<void> _openDirections(BuildContext context) async {
     final opened = await MapLauncher.openLocation(
       latitude: bag.latitude,
@@ -90,7 +100,7 @@ class _BagDetailView extends StatelessWidget {
       bottomNavigationBar: BagPriceBar(
         bag: bag,
         now: now,
-        onReserve: () => _showComingSoon(context),
+        onReserve: () => _reserve(context),
       ),
       body: SingleChildScrollView(
         child: Column(
@@ -109,8 +119,15 @@ class _BagDetailView extends StatelessWidget {
                   BusinessInfoRow(bag: bag),
                   const SizedBox(height: 20),
                   PickupInfoCard(
-                    bag: bag,
-                    now: now,
+                    pickupLabel: 'Teslim alma',
+                    pickupWindow: Formatters.pickupWindow(
+                      bag.pickupStart,
+                      bag.pickupEnd,
+                      now: now,
+                    ),
+                    addressLabel:
+                        'Adres · ${Formatters.distance(bag.distanceKm)}',
+                    address: bag.address,
                     onDirections: () => _openDirections(context),
                   ),
                   const SizedBox(height: 24),

@@ -34,6 +34,10 @@ abstract final class Formatters {
     return isToday ? 'Bugün $range' : range;
   }
 
+  /// "482913" → "482 913" (teslim kodu, okunması kolay olsun diye ikiye bölünür).
+  static String pickupCode(String code) =>
+      code.length == 6 ? '${code.substring(0, 3)} ${code.substring(3)}' : code;
+
   /// 4.7 → "4,7".
   static String rating(double value) => _distance.format(value);
 

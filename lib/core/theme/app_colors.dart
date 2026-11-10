@@ -45,6 +45,9 @@ abstract final class AppColors {
   /// Puan yıldızı (turuncu).
   static const star = Color(0xFFF59E0B);
 
+  /// Tehlike/iptal (kırmızı): iptal butonu, hata mesajları.
+  static const danger = Color(0xFFB42318);
+
   /// İskelet (yükleniyor) kutuları.
   static const skeleton = Color(0xFFE3EBEA);
 

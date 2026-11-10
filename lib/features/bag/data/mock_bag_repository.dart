@@ -1,19 +1,23 @@
-import '../../orders/domain/active_order.dart';
 import '../domain/bag.dart';
 import '../domain/bag_category.dart';
 import 'bag_repository.dart';
 
 /// Backend hazır olana kadar kullanılan örnek veri kaynağı.
+///
+/// Kalan adetler bellekte tutulur; `MockOrderRepository` sipariş ve iptalde
+/// [tryReserve] / [release] ile günceller. Supabase'de bu iş istemciden değil,
+/// sipariş RPC'si içinde atomik `UPDATE bags SET kalan_adet = ...` ile yapılır.
 class MockBagRepository implements BagRepository {
   MockBagRepository({
     this.delay = const Duration(milliseconds: 300),
-    this.hasActiveOrder = true,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
   final Duration delay;
-  final bool hasActiveOrder;
   final DateTime Function() _clock;
+
+  /// Sipariş/iptal sonrası değişmiş kalan adetler (paket id → adet).
+  final Map<String, int> _remaining = {};
 
   DateTime _todayAt(int hour, [int minute = 0]) {
     final now = _clock();
@@ -26,6 +30,7 @@ class MockBagRepository implements BagRepository {
   List<Bag> _bags() => [
     Bag(
       id: 'bag-1',
+      businessId: 'biz-1',
       businessName: 'Moda Fırını',
       description: 'Günün ekmek ve poğaçaları. Akşam elimizde ne kalırsa onu paketliyoruz.',
       category: BagCategory.firin,
@@ -44,6 +49,7 @@ class MockBagRepository implements BagRepository {
     ),
     Bag(
       id: 'bag-2',
+      businessId: 'biz-2',
       businessName: 'Bahariye Pastanesi',
       description: 'Vitrinde kalan pasta dilimleri ve kurabiyeler. Her gün taze üretiyoruz, ertesi güne bırakmıyoruz.',
       category: BagCategory.pastane,
@@ -62,6 +68,7 @@ class MockBagRepository implements BagRepository {
     ),
     Bag(
       id: 'bag-3',
+      businessId: 'biz-3',
       businessName: 'Caferağa Lokantası',
       description: 'Günün tencere yemeklerinden kalanları karışık porsiyon olarak hazırlıyoruz. Genelde bir ana yemek, pilav ve bir yan yemek oluyor.',
       category: BagCategory.restoran,
@@ -80,6 +87,7 @@ class MockBagRepository implements BagRepository {
     ),
     Bag(
       id: 'bag-4',
+      businessId: 'biz-4',
       businessName: 'Yeldeğirmeni Şarküteri',
       description: 'Son kullanma tarihi yaklaşan peynir, şarküteri ve mezelerden bir seçki. Hepsini soğuk zincirde saklıyoruz.',
       category: BagCategory.market,
@@ -98,6 +106,7 @@ class MockBagRepository implements BagRepository {
     ),
     Bag(
       id: 'bag-5',
+      businessId: 'biz-5',
       businessName: 'Kadife Sokak Kahvecisi',
       description: 'Gün içinde satılmayan sandviç ve tatlılarımız. Sabah hazırladıklarımızı akşam size ayırıyoruz.',
       category: BagCategory.kafe,
@@ -116,6 +125,7 @@ class MockBagRepository implements BagRepository {
     ),
     Bag(
       id: 'bag-6',
+      businessId: 'biz-6',
       businessName: 'Altıyol Börekçisi',
       description: 'Gün boyu açtığımız böreklerden kalanlar. Su böreği, kol böreği ya da ıspanaklı çıkabilir.',
       category: BagCategory.firin,
@@ -134,6 +144,7 @@ class MockBagRepository implements BagRepository {
     ),
     Bag(
       id: 'bag-7',
+      businessId: 'biz-7',
       businessName: 'Rıhtım Ocakbaşı',
       description: 'Akşam servisinden kalan ızgara ve pilav. Paketleri kapanıştan hemen önce hazırlıyoruz.',
       category: BagCategory.restoran,
@@ -152,6 +163,7 @@ class MockBagRepository implements BagRepository {
     ),
     Bag(
       id: 'bag-8',
+      businessId: 'biz-8',
       businessName: 'Moda Manav & Market',
       description: 'Görüntüsü kusurlu ama tazeliğini koruyan mevsim meyve ve sebzeleri. Kasayı her gün yeniden dolduruyoruz.',
       category: BagCategory.market,
@@ -170,29 +182,46 @@ class MockBagRepository implements BagRepository {
     ),
   ];
 
-  @override
-  Future<List<Bag>> getNearbyBags() async {
-    await Future<void>.delayed(delay);
-    return _bags();
-  }
+  List<Bag> _currentBags() => [
+    for (final bag in _bags())
+      bag.withRemainingCount(_remaining[bag.id] ?? bag.remainingCount),
+  ];
 
-  @override
-  Future<Bag?> getBagById(String id) async {
-    await Future<void>.delayed(delay);
-    for (final bag in _bags()) {
+  /// Paketin şu anki hâli, beklemeden; bulunamazsa `null`.
+  Bag? currentBag(String id) {
+    for (final bag in _currentBags()) {
       if (bag.id == id) return bag;
     }
     return null;
   }
 
+  /// `UPDATE bags SET kalan_adet = kalan_adet - n WHERE id = $1 AND
+  /// kalan_adet >= n` karşılığı. Yeterli adet yoksa hiçbir şey değiştirmez
+  /// ve `false` döner. Senkron olduğu için kontrol ile düşürme arasında
+  /// başka bir işlem araya giremez.
+  bool tryReserve(String bagId, int quantity) {
+    final bag = currentBag(bagId);
+    if (bag == null || bag.remainingCount < quantity) return false;
+    _remaining[bagId] = bag.remainingCount - quantity;
+    return true;
+  }
+
+  /// İptal edilen adetleri tekrar satışa açar.
+  void release(String bagId, int quantity) {
+    final bag = currentBag(bagId);
+    if (bag == null) return;
+    _remaining[bagId] = bag.remainingCount + quantity;
+  }
+
   @override
-  Future<ActiveOrder?> getActiveOrder() async {
+  Future<List<Bag>> getNearbyBags() async {
     await Future<void>.delayed(delay);
-    if (!hasActiveOrder) return null;
-    return ActiveOrder(
-      businessName: 'Moda Fırını',
-      pickupStart: _todayAt(19),
-      pickupEnd: _todayAt(20),
-    );
+    return _currentBags();
+  }
+
+  @override
+  Future<Bag?> getBagById(String id) async {
+    await Future<void>.delayed(delay);
+    return currentBag(id);
   }
 }

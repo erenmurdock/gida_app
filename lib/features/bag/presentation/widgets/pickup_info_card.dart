@@ -1,21 +1,29 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/utils/formatters.dart';
-import '../../domain/bag.dart';
 import 'info_row.dart';
 
 /// Teslim saati ve adres bilgisini gösteren beyaz kart.
+/// Paket detayında ve sipariş onayında kullanılır.
 class PickupInfoCard extends StatelessWidget {
   const PickupInfoCard({
     super.key,
-    required this.bag,
-    required this.now,
+    required this.pickupLabel,
+    required this.pickupWindow,
+    required this.addressLabel,
+    required this.address,
     required this.onDirections,
   });
 
-  final Bag bag;
-  final DateTime now;
+  /// "Teslim alma" veya "Teslim alma · 1 paket".
+  final String pickupLabel;
+
+  /// "Bugün 19:00–20:00".
+  final String pickupWindow;
+
+  /// "Adres" veya "Adres · 0,4 km".
+  final String addressLabel;
+  final String address;
   final VoidCallback onDirections;
 
   @override
@@ -29,12 +37,8 @@ class PickupInfoCard extends StatelessWidget {
               padding: const EdgeInsets.only(right: 8),
               child: InfoRow(
                 icon: Icons.schedule,
-                label: 'Teslim alma',
-                value: Formatters.pickupWindow(
-                  bag.pickupStart,
-                  bag.pickupEnd,
-                  now: now,
-                ),
+                label: pickupLabel,
+                value: pickupWindow,
               ),
             ),
             Padding(
@@ -47,8 +51,8 @@ class PickupInfoCard extends StatelessWidget {
             ),
             InfoRow(
               icon: Icons.location_on_outlined,
-              label: 'Adres · ${Formatters.distance(bag.distanceKm)}',
-              value: bag.address,
+              label: addressLabel,
+              value: address,
               trailing: TextButton(
                 onPressed: onDirections,
                 style: TextButton.styleFrom(

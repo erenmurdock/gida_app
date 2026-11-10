@@ -4,6 +4,7 @@ import 'bag_category.dart';
 class Bag {
   const Bag({
     required this.id,
+    required this.businessId,
     required this.businessName,
     required this.description,
     required this.category,
@@ -28,6 +29,9 @@ class Bag {
   static const reservationCutoff = Duration(minutes: 30);
 
   final String id;
+
+  /// Paketi satan işletme (kişi başı günlük sınır işletme bazında sayılır).
+  final String businessId;
   final String businessName;
 
   /// İşletmenin yazdığı genel açıklama; içerik sürprizdir.
@@ -66,4 +70,25 @@ class Bag {
   bool isReservationOpen(DateTime now) => now.isBefore(reservationDeadline);
 
   bool canReserve(DateTime now) => !isSoldOut && isReservationOpen(now);
+
+  /// Kalan adedi değişmiş kopya.
+  Bag withRemainingCount(int count) => Bag(
+    id: id,
+    businessId: businessId,
+    businessName: businessName,
+    description: description,
+    category: category,
+    pickupStart: pickupStart,
+    pickupEnd: pickupEnd,
+    distanceKm: distanceKm,
+    originalPrice: originalPrice,
+    price: price,
+    remainingCount: count,
+    createdAt: createdAt,
+    address: address,
+    latitude: latitude,
+    longitude: longitude,
+    rating: rating,
+    reviewCount: reviewCount,
+  );
 }

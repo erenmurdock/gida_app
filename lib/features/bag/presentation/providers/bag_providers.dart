@@ -5,9 +5,15 @@ import '../../data/bag_repository.dart';
 import '../../data/mock_bag_repository.dart';
 import '../../domain/bag.dart';
 
+/// Örnek veri kaynağı. Sipariş mock'u da kalan adetleri bunun üzerinden
+/// günceller; testlerde bu provider ezilir. Supabase'e geçişte kaldırılır.
+final mockBagRepositoryProvider = Provider<MockBagRepository>(
+  (ref) => MockBagRepository(clock: ref.watch(clockProvider)),
+);
+
 /// Paket verisinin kaynağı. Supabase'e geçişte yalnızca burası değişir.
 final bagRepositoryProvider = Provider<BagRepository>(
-  (ref) => MockBagRepository(clock: ref.watch(clockProvider)),
+  (ref) => ref.watch(mockBagRepositoryProvider),
 );
 
 /// Detay ekranındaki paket; bulunamazsa `null`.

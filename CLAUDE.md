@@ -63,6 +63,7 @@ Tanımlar: `lib/core/theme/app_colors.dart` (renk sabitleri) ve
 | Açık nane | `AppColors.mintLight` | `#D5ECE9` | İkon kutuları, kategori zemini |
 | Açık mercan | `AppColors.coralLight` | `#FCE4E0` | İkon kutuları, kategori zemini |
 | Yıldız | `AppColors.star` | `#F59E0B` | Puan yıldızı (dolu, `Icons.star_rounded`) |
+| Tehlike | `AppColors.danger` | `#B42318` | İptal butonu, hata mesajları |
 | İskelet | `AppColors.skeleton` | `#E3EBEA` | Yükleniyor kutuları |
 
 Kurallar:
@@ -140,32 +141,59 @@ Tamamlananlar:
 - Uygulama iskeleti: Riverpod, go_router, "Nane ve mercan" teması (Nunito).
 - Alt navigasyon (5 sekme): Keşfet, Ara, Siparişlerim, Favoriler, Profil.
 - Keşfet ekranı: konum başlığı, arama kutusu (→ Ara), aktif sipariş kartı
-  (→ Siparişlerim), kategori filtresi, "Yakınındaki paketler", "Az önce eklendi";
+  (en yakın teslim saatli aktif sipariş → `/order/:id`; yoksa gizli),
+  kategori filtresi, "Yakınındaki paketler", "Az önce eklendi";
   yükleniyor / hata / boş durumları.
 - Paket detay ekranı (`/bag/:id`, alt barın üzerinde tam ekran): işletme bilgisi,
   teslim saati, adres + yol tarifi (url_launcher), sürpriz/alerjen uyarısı,
   ücretsiz iptal saati, sabit fiyat barı. "Tükendi" ve "Rezervasyon kapandı"
   durumları iş kurallarına göre.
-- Veri: `MockBagRepository` (8 Kadıköy işletmesi, 300ms gecikme), favoriler
-  (Keşfet ve detay aynı durumu paylaşır), test için `clockProvider`.
-- Testler: repository, iş kuralı getter'ları, biçimlendiriciler ve ekran testleri.
+- Rezervasyon ve ödeme akışı (mock):
+  - Ödeme özeti alt paneli (`orders/presentation/checkout_sheet.dart`): adet
+    seçici (1..min(2, kalan)), kayıtlı kart, fiyat dökümü, iptal notu,
+    "X ₺ öde". Hata olursa panel açık kalır, Türkçe mesaj gösterilir
+    (`order_error_message.dart`).
+  - `OrderActions.checkout`: önce ödeme, sonra sipariş; sipariş oluşamazsa
+    ödeme iade edilir (`PaymentService.refund`).
+  - Sipariş onayı (`/order/:id`, alt barın üzerinde): QR (qr_flutter, içerik
+    `{orderId, pickupCode}` JSON), 6 haneli teslim kodu, teslim/adres kartı,
+    "Siparişlerime git", onay diyaloglu iptal (süre geçtiyse yalnızca not).
+- Veri: `MockBagRepository` (8 Kadıköy işletmesi, 300ms gecikme, kalan adet
+  bellekte; `tryReserve`/`release`), `MockOrderRepository` (bellekte; tükendi,
+  rezervasyon süresi, işletme başı günlük 2 paket sınırı, iptal süresi
+  kontrolleri ve `OrderException` alt türleri), `MockPaymentService` (1,5 sn,
+  "Kart •••• 4242"). `Bag` ve `Order` `businessId` taşır (günlük sınır için).
+  Favoriler (Keşfet ve detay aynı durumu paylaşır), test için `clockProvider`.
+  Testlerde `mockBagRepositoryProvider` ezilir; sipariş mock'u da onu kullanır.
+- Testler: repository'ler, sipariş iş kuralları, `OrderActions` (iade),
+  biçimlendiriciler, ekran testleri ve uçtan uca rezervasyon/iptal akışı.
 
 Bilinen eksikler:
 - Backend yok: Supabase, auth ve gerçek veri eklenmedi; tüm veri mock.
+  Sipariş kontrolleri ve `kalan_adet` güncellemesi Supabase'de tek bir RPC
+  içinde atomik yapılmalı (bkz. `MockOrderRepository` yorumu). Gerçek
+  ödemede akış sunucuya taşınacak (paket ayır → iyzico/PayTR → webhook ile
+  kesinleştir); şimdilik istemci "öde → sipariş oluştur → hata olursa iade"
+  sırasını izliyor.
+- Komisyon oranı mock'ta sabit 0 (ücretsiz dönem); `businesses` tablosu yok.
+- Siparişler yalnızca bellekte; uygulama kapanınca silinir. Süresi geçen
+  `odendi` siparişler yalnızca listede "geçmiş"e düşer, `gelmedi` yapılmaz.
 - Ara, Siparişlerim, Favoriler, Profil ekranları boş (yalnızca başlık).
+  Aktif/geçmiş sipariş provider'ları hazır, Siparişlerim listesi yapılmadı.
 - Favoriler yalnızca bellekte; uygulama kapanınca silinir.
 - Konum sabit ("Moda, Kadıköy"); geolocator ve harita (flutter_map) yok.
-- İşlevsiz butonlar: konum seçici, bildirimler, paylaş ("Yakında"),
-  "Tümünü gör" (şimdilik Ara'ya gider), "Rezerve et ve öde" ("Yakında").
-- Kişi başı günlük 2 paket sınırı uygulanmadı (sunucu tarafında RPC ile yapılacak).
+  Sipariş onayında mesafe gösterilmiyor (yalnızca "Adres").
+- İşlevsiz butonlar: konum seçici, bildirimler, paylaş, ödeme yöntemi
+  "Değiştir" ("Yakında"), "Tümünü gör" (şimdilik Ara'ya gider).
+- Teslim doğrulama (işletme QR okuma) ve teslim sonrası puanlama yok.
 - Modeller düz sınıf; freezed/json_serializable henüz kullanılmıyor.
 - Metinler kod içinde; ARB dosyalarına taşınmadı.
 - Nunito çalışma anında indiriliyor; assets'e gömülmedi. `google_fonts` ^8'de
   sabit (9.x mevcut Flutter sürümüyle derlenmiyor).
-- Görünüm ve yol tarifi gerçek cihazda doğrulanmadı.
+- Görünüm, yol tarifi ve QR okunabilirliği gerçek cihazda doğrulanmadı.
 
-Sıradaki adım: rezervasyon ve ödeme akışı (mock ödeme, sipariş onayı, QR kodlu
-teslim ekranı).
+Sıradaki adım: Siparişlerim ekranı (aktif/geçmiş listeler), ardından işletme
+modunda QR okuma ile teslim doğrulama ve teslim sonrası 1-5 yıldız puanlama.
 
 ## Kod tarzı
 - `flutter analyze` uyarısız olmalı; `dart format` uygulanmış olmalı.

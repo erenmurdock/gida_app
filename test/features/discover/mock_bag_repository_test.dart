@@ -7,11 +7,8 @@ import 'package:gida_app/features/discover/presentation/providers/discover_provi
 
 void main() {
   final fixedNow = DateTime(2026, 11, 10, 15);
-  MockBagRepository repo({bool hasActiveOrder = true}) => MockBagRepository(
-    delay: Duration.zero,
-    clock: () => fixedNow,
-    hasActiveOrder: hasActiveOrder,
-  );
+  MockBagRepository repo() =>
+      MockBagRepository(delay: Duration.zero, clock: () => fixedNow);
 
   group('MockBagRepository', () {
     test('6-8 adet geçerli paket döndürür', () async {
@@ -26,16 +23,28 @@ void main() {
       }
     });
 
-    test('aktif sipariş döndürür, kapalıysa null', () async {
-      expect(await repo().getActiveOrder(), isNotNull);
-      expect(await repo(hasActiveOrder: false).getActiveOrder(), isNull);
+    test('tryReserve yeterli adet varsa düşürür, yoksa dokunmaz', () async {
+      final bags = repo();
+
+      expect(bags.tryReserve('bag-1', 2), isTrue);
+      expect((await bags.getBagById('bag-1'))!.remainingCount, 1);
+      expect(bags.tryReserve('bag-1', 2), isFalse);
+      expect(bags.currentBag('bag-1')!.remainingCount, 1);
+      expect(bags.tryReserve('bag-8', 1), isFalse);
+    });
+
+    test('release adetleri tekrar satışa açar', () async {
+      final bags = repo()..tryReserve('bag-1', 2);
+      bags.release('bag-1', 2);
+      final nearby = await bags.getNearbyBags();
+      expect(nearby.firstWhere((b) => b.id == 'bag-1').remainingCount, 3);
     });
   });
 
   group('discover provider’ları', () {
     ProviderContainer makeContainer() {
       final container = ProviderContainer(
-        overrides: [bagRepositoryProvider.overrideWithValue(repo())],
+        overrides: [mockBagRepositoryProvider.overrideWithValue(repo())],
       );
       addTearDown(container.dispose);
       return container;

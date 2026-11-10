@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 
-/// Görsel üzerindeki 44px beyaz yuvarlak ikon butonu.
+/// 44px yuvarlak ikon butonu (varsayılan beyaz zemin).
 class CircleIconButton extends StatelessWidget {
   const CircleIconButton({
     super.key,
@@ -10,17 +10,19 @@ class CircleIconButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     this.iconColor = AppColors.textPrimary,
+    this.backgroundColor = AppColors.surface,
   });
 
   final IconData icon;
   final String tooltip;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final Color iconColor;
+  final Color backgroundColor;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.surface,
+      color: backgroundColor,
       shape: const CircleBorder(),
       child: IconButton(
         tooltip: tooltip,

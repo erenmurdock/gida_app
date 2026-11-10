@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../orders/domain/active_order.dart';
+import '../../../orders/domain/order.dart';
 
 /// Teslim alınmayı bekleyen siparişi gösteren nane yeşili kart.
 class ActiveOrderCard extends StatelessWidget {
   const ActiveOrderCard({super.key, required this.order, required this.onTap});
 
-  final ActiveOrder order;
+  final Order order;
   final VoidCallback onTap;
 
   static const _radius = BorderRadius.all(Radius.circular(16));
