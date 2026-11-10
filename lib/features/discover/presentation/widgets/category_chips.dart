@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../bag/domain/bag_category.dart';
-import '../../../bag/presentation/widgets/category_style.dart';
 import '../providers/discover_providers.dart';
 import 'category_chip.dart';
 

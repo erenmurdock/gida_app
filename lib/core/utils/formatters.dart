@@ -7,6 +7,7 @@ abstract final class Formatters {
   static final _priceWhole = NumberFormat('#,##0', _locale);
   static final _priceDecimal = NumberFormat('#,##0.00', _locale);
   static final _distance = NumberFormat('0.0', _locale);
+  static final _compact = NumberFormat('0.#', _locale);
   static final _time = DateFormat('HH:mm');
   static final _dayMonth = _turkishDateFormat('d MMMM');
   static final _dayMonthYear = _turkishDateFormat('d MMMM y');
@@ -29,6 +30,9 @@ abstract final class Formatters {
 
   /// 0.4 → "0,4 km".
   static String distance(double km) => '${_distance.format(km)} km';
+
+  /// Filtre sınırı: 2 → "2 km", 0.5 → "0,5 km".
+  static String distanceLimit(double km) => '${_compact.format(km)} km';
 
   /// "19:00–20:00".
   static String timeRange(DateTime start, DateTime end) =>

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../bag/presentation/widgets/category_style.dart';
 import '../../../business/domain/business.dart';
 
 /// "★ 4,7 · Fırın · 0,4 km".

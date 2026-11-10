@@ -77,6 +77,6 @@ void main() {
     await tester.tap(find.text('Fırın, pastane veya restoran ara'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Ara'), findsNWidgets(3));
+    expect(find.text('Ne arıyorsun?'), findsOneWidget);
   });
 }

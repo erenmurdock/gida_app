@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/location/location_providers.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../bag/domain/bag.dart';
@@ -7,14 +9,15 @@ import '../../../bag/presentation/widgets/category_thumbnail.dart';
 import '../../../bag/presentation/widgets/price_tag.dart';
 
 /// "Az önce eklendi" listesindeki kompakt satır.
-class RecentBagTile extends StatelessWidget {
+class RecentBagTile extends ConsumerWidget {
   const RecentBagTile({super.key, required this.bag, this.onTap});
 
   final Bag bag;
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final distanceKm = ref.watch(distanceKmProvider(bag.location));
     final textTheme = Theme.of(context).textTheme;
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -48,7 +51,7 @@ class RecentBagTile extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       '${Formatters.timeRange(bag.pickupStart, bag.pickupEnd)}'
-                      ' · ${Formatters.distance(bag.distanceKm)}',
+                      ' · ${Formatters.distance(distanceKm)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.bodySmall?.copyWith(

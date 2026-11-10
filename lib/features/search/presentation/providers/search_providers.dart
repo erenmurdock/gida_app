@@ -1,0 +1,71 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/location/location_providers.dart';
+import '../../../../core/utils/clock.dart';
+import '../../../bag/domain/bag.dart';
+import '../../../bag/domain/bag_category.dart';
+import '../../../bag/presentation/providers/bag_providers.dart';
+import '../../domain/bag_search.dart';
+import '../../domain/search_filters.dart';
+
+/// Ara sekmesinin tek durum nesnesi.
+final searchFiltersProvider =
+    NotifierProvider<SearchFiltersNotifier, SearchFilters>(
+      SearchFiltersNotifier.new,
+    );
+
+class SearchFiltersNotifier extends Notifier<SearchFilters> {
+  @override
+  SearchFilters build() => const SearchFilters();
+
+  void setQuery(String query) => state = state.copyWith(query: query);
+
+  /// Filtre panelinden "X paketi göster".
+  void apply(SearchFilters filters) => state = filters;
+
+  /// "Ne arıyorsun?" kutusu: yalnızca bu kategori.
+  void selectCategory(BagCategory category) =>
+      state = state.copyWith(categories: {category});
+
+  void toggleAvailableNow() =>
+      state = state.copyWith(availableNow: !state.availableNow);
+
+  void toggleQuickDistance() => state = state.copyWith(
+    maxDistanceKm: () =>
+        state.isWithinQuickDistance ? null : SearchFilters.quickDistanceKm,
+  );
+
+  void toggleQuickPrice() => state = state.copyWith(
+    maxPrice: () =>
+        state.isUnderQuickPrice ? null : SearchFilters.quickMaxPrice,
+  );
+
+  void toggleTag(String tag) => state = state.copyWith(
+    tags: state.tags.contains(tag)
+        ? ({...state.tags}..remove(tag))
+        : {...state.tags, tag},
+  );
+
+  /// "Filtreleri temizle": arama metni dahil her şeyi sıfırlar.
+  void clearAll() => state = const SearchFilters();
+}
+
+/// Verilen filtrelere göre sonuçlar (filtre panelindeki canlı sayı için de).
+final searchPreviewProvider = Provider.autoDispose
+    .family<AsyncValue<List<Bag>>, SearchFilters>((ref, filters) {
+      final now = ref.watch(minuteClockProvider);
+      final location = ref.watch(userLocationProvider);
+      return ref
+          .watch(nearbyBagsProvider)
+          .whenData(
+            (bags) => searchBags(bags, filters, now: now, location: location),
+          );
+    });
+
+/// Uygulanmış filtrelere göre arama sonuçları.
+final searchResultsProvider = Provider<AsyncValue<List<Bag>>>(
+  (ref) => ref.watch(searchPreviewProvider(ref.watch(searchFiltersProvider))),
+);
+
+/// Harita karolarını göster. Testlerde ağ isteği olmasın diye kapatılır.
+final mapTilesEnabledProvider = Provider<bool>((ref) => true);

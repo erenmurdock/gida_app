@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/location/location_providers.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../bag/domain/bag.dart';
@@ -9,7 +11,7 @@ import '../../../bag/presentation/widgets/remaining_badge.dart';
 import 'favorite_button.dart';
 
 /// "Yakınındaki paketler" yatay listesindeki kart.
-class NearbyBagCard extends StatelessWidget {
+class NearbyBagCard extends ConsumerWidget {
   const NearbyBagCard({super.key, required this.bag, this.onTap});
 
   final Bag bag;
@@ -20,7 +22,8 @@ class NearbyBagCard extends StatelessWidget {
   static const _imageHeight = 112.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final distanceKm = ref.watch(distanceKmProvider(bag.location));
     final textTheme = Theme.of(context).textTheme;
     final secondaryStyle = textTheme.bodySmall?.copyWith(
       color: AppColors.textSecondary,
@@ -88,7 +91,7 @@ class NearbyBagCard extends StatelessWidget {
                           Flexible(
                             child: Text(
                               '${Formatters.timeRange(bag.pickupStart, bag.pickupEnd)}'
-                              '  ·  ${Formatters.distance(bag.distanceKm)}',
+                              '  ·  ${Formatters.distance(distanceKm)}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: secondaryStyle,

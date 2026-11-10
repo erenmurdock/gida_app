@@ -1,4 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Harita karoları (OpenStreetMap) için. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Yakındaki paketler için konum. İzin penceresi metnini Android kendi
+         dilinde gösterir; açıklama uygulama içinde ve mağaza kaydında. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <application
         android:label="gida_app"
         android:name="${applicationName}"

@@ -15,7 +15,6 @@ Bag _bag({required DateTime start, required DateTime end, int remaining = 3}) =>
       category: BagCategory.firin,
       pickupStart: start,
       pickupEnd: end,
-      distanceKm: 0.4,
       originalPrice: 180,
       price: 60,
       remainingCount: remaining,

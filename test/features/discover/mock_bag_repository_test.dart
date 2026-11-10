@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gida_app/core/utils/geo.dart';
 import 'package:gida_app/features/bag/data/mock_bag_repository.dart';
 import 'package:gida_app/features/bag/domain/bag_category.dart';
 import 'package:gida_app/features/bag/presentation/providers/bag_providers.dart';
@@ -53,7 +54,9 @@ void main() {
     test('paketler mesafeye göre sıralıdır', () async {
       final container = makeContainer();
       final bags = await container.read(nearbyBagsProvider.future);
-      final distances = bags.map((b) => b.distanceKm).toList();
+      final distances = bags
+          .map((b) => GeoPoint.moda.distanceKmTo(b.location))
+          .toList();
       expect(distances, [...distances]..sort());
     });
 

@@ -3,16 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/bag_category.dart';
 
-/// Kategorinin arayüzdeki adı, ikonu ve renkleri.
+/// Kategorinin arayüzdeki ikonu ve renkleri (ad: `BagCategory.label`).
 extension BagCategoryStyle on BagCategory {
-  String get label => switch (this) {
-    BagCategory.firin => 'Fırın',
-    BagCategory.pastane => 'Pastane',
-    BagCategory.restoran => 'Restoran',
-    BagCategory.market => 'Market',
-    BagCategory.kafe => 'Kafe',
-  };
-
   IconData get icon => switch (this) {
     BagCategory.firin => Icons.breakfast_dining_outlined,
     BagCategory.pastane => Icons.cake_outlined,

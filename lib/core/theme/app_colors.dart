@@ -52,6 +52,9 @@ abstract final class AppColors {
   /// Üzerindeki ikincil yazı 4,5:1 kontrastı sağlar.
   static const neutralLight = Color(0xFFE9EEED);
 
+  /// Haritada kullanıcının konumu (mavi nokta).
+  static const userLocation = Color(0xFF2563EB);
+
   /// İskelet (yükleniyor) kutuları.
   static const skeleton = Color(0xFFE3EBEA);
 

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/location/location_providers.dart';
 import '../../../../core/utils/clock.dart';
 import '../../data/bag_repository.dart';
 import '../../data/mock_bag_repository.dart';
@@ -21,8 +22,12 @@ final bagByIdProvider = FutureProvider.family<Bag?, String>(
   (ref, id) => ref.watch(bagRepositoryProvider).getBagById(id),
 );
 
-/// Yakındaki tüm paketler, mesafeye göre sıralı (Keşfet ve Favoriler).
+/// Yakındaki tüm paketler, kullanıcının konumuna göre yakından uzağa sıralı
+/// (Keşfet, Ara, Favoriler). Konum değişince yeniden sorgulanır; Supabase'de
+/// yakınlık RPC'si konumu parametre olarak alır.
 final nearbyBagsProvider = FutureProvider<List<Bag>>((ref) async {
+  final location = ref.watch(userLocationProvider);
   final bags = await ref.watch(bagRepositoryProvider).getNearbyBags();
-  return [...bags]..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
+  double distance(Bag bag) => location.distanceKmTo(bag.location);
+  return [...bags]..sort((a, b) => distance(a).compareTo(distance(b)));
 });

@@ -4,7 +4,6 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../domain/bag.dart';
 import 'business_avatar.dart';
-import 'category_style.dart';
 
 /// Baş harf avatarı, işletme adı, puan ve kategori.
 class BusinessInfoRow extends StatelessWidget {

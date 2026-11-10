@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/utils/clock.dart';
-import '../../../../core/utils/geo.dart';
+import '../../../../core/location/location_providers.dart';
 import '../../../bag/domain/bag.dart';
 import '../../../bag/presentation/providers/bag_providers.dart';
 import '../../../business/presentation/providers/business_providers.dart';

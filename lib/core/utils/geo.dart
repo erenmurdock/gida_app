@@ -1,31 +1,35 @@
-import 'dart:math';
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 
 /// Enlem/boylam noktası.
 class GeoPoint {
   const GeoPoint(this.latitude, this.longitude);
 
-  /// Gerçek konum (geolocator) gelene kadar kullanılan sabit konum:
+  /// Konum izni verilmezse veya konum alınamazsa kullanılan varsayılan:
   /// Moda, Kadıköy.
   static const moda = GeoPoint(40.9850, 29.0270);
 
   final double latitude;
   final double longitude;
 
-  static const _earthRadiusKm = 6371.0;
+  /// Kuş uçuşu mesafe, km. Sunucuda bu iş PostGIS ile yapılır.
+  double distanceKmTo(GeoPoint other) =>
+      Geolocator.distanceBetween(
+        latitude,
+        longitude,
+        other.latitude,
+        other.longitude,
+      ) /
+      1000;
 
-  /// Kuş uçuşu mesafe (haversine), km. Sunucuda bu iş PostGIS ile yapılır.
-  double distanceKmTo(GeoPoint other) {
-    double rad(double deg) => deg * pi / 180;
-    final dLat = rad(other.latitude - latitude);
-    final dLng = rad(other.longitude - longitude);
-    final h =
-        pow(sin(dLat / 2), 2) +
-        cos(rad(latitude)) * cos(rad(other.latitude)) * pow(sin(dLng / 2), 2);
-    return 2 * _earthRadiusKm * asin(sqrt(h));
-  }
+  @override
+  bool operator ==(Object other) =>
+      other is GeoPoint &&
+      other.latitude == latitude &&
+      other.longitude == longitude;
+
+  @override
+  int get hashCode => Object.hash(latitude, longitude);
+
+  @override
+  String toString() => 'GeoPoint($latitude, $longitude)';
 }
-
-/// Kullanıcının konumu. geolocator eklenince bu provider gerçek konumu verir.
-final userLocationProvider = Provider<GeoPoint>((ref) => GeoPoint.moda);

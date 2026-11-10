@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/location/location_providers.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/utils/clock.dart';
 import '../../../core/utils/formatters.dart';
@@ -47,17 +48,26 @@ class BagDetailScreen extends ConsumerWidget {
         ),
         data: (bag) => bag == null
             ? const BagNotFound()
-            : _BagDetailView(bag: bag, now: ref.watch(clockProvider)()),
+            : _BagDetailView(
+                bag: bag,
+                now: ref.watch(clockProvider)(),
+                distanceKm: ref.watch(distanceKmProvider(bag.location)),
+              ),
       ),
     );
   }
 }
 
 class _BagDetailView extends StatelessWidget {
-  const _BagDetailView({required this.bag, required this.now});
+  const _BagDetailView({
+    required this.bag,
+    required this.now,
+    required this.distanceKm,
+  });
 
   final Bag bag;
   final DateTime now;
+  final double distanceKm;
 
   void _showComingSoon(BuildContext context) {
     ScaffoldMessenger.of(context)
@@ -125,8 +135,7 @@ class _BagDetailView extends StatelessWidget {
                       bag.pickupEnd,
                       now: now,
                     ),
-                    addressLabel:
-                        'Adres · ${Formatters.distance(bag.distanceKm)}',
+                    addressLabel: 'Adres · ${Formatters.distance(distanceKm)}',
                     address: bag.address,
                     onDirections: () => _openDirections(context),
                   ),

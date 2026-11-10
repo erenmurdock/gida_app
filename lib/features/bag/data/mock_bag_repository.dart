@@ -1,4 +1,3 @@
-import '../../../core/utils/geo.dart';
 import '../../business/data/mock_businesses.dart';
 import '../domain/bag.dart';
 import 'bag_repository.dart';
@@ -11,14 +10,11 @@ import 'bag_repository.dart';
 class MockBagRepository implements BagRepository {
   MockBagRepository({
     this.delay = const Duration(milliseconds: 300),
-    this.userLocation = GeoPoint.moda,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
   final Duration delay;
 
-  /// Mesafe hesabı için kullanıcının konumu.
-  final GeoPoint userLocation;
   final DateTime Function() _clock;
 
   /// Sipariş/iptal sonrası değişmiş kalan adetler (paket id → adet).
@@ -33,7 +29,7 @@ class MockBagRepository implements BagRepository {
       _clock().subtract(Duration(minutes: minutes));
 
   /// İşletme bilgileri (ad, kategori, adres, konum, puan) [mockBusinesses]
-  /// listesinden gelir; mesafe kullanıcının konumuna göre hesaplanır.
+  /// listesinden gelir. Mesafe modelde tutulmaz, konumdan hesaplanır.
   /// Supabase'de bu birleştirme yakınlık RPC'sinde yapılır.
   Bag _bag({
     required String id,
@@ -45,6 +41,7 @@ class MockBagRepository implements BagRepository {
     required double price,
     required int remainingCount,
     required DateTime createdAt,
+    List<String> tags = const [],
   }) {
     final business = mockBusinessById(businessId);
     return Bag(
@@ -55,7 +52,6 @@ class MockBagRepository implements BagRepository {
       category: business.category,
       pickupStart: pickupStart,
       pickupEnd: pickupEnd,
-      distanceKm: userLocation.distanceKmTo(business.location),
       originalPrice: originalPrice,
       price: price,
       remainingCount: remainingCount,
@@ -65,6 +61,7 @@ class MockBagRepository implements BagRepository {
       longitude: business.longitude,
       rating: business.rating,
       reviewCount: business.reviewCount,
+      tags: tags,
     );
   }
 
@@ -79,6 +76,7 @@ class MockBagRepository implements BagRepository {
       price: 60,
       remainingCount: 3,
       createdAt: _minutesAgo(95),
+      tags: [BagTags.vejetaryen],
     ),
     _bag(
       id: 'bag-2',
@@ -90,6 +88,7 @@ class MockBagRepository implements BagRepository {
       price: 80,
       remainingCount: 1,
       createdAt: _minutesAgo(60),
+      tags: [BagTags.vejetaryen],
     ),
     _bag(
       id: 'bag-3',
@@ -112,17 +111,19 @@ class MockBagRepository implements BagRepository {
       price: 100,
       remainingCount: 2,
       createdAt: _minutesAgo(40),
+      tags: [BagTags.glutensiz],
     ),
     _bag(
       id: 'bag-5',
       businessId: 'biz-5',
-      description: 'Gün içinde satılmayan sandviç ve tatlılarımız. Sabah hazırladıklarımızı akşam size ayırıyoruz.',
+      description: 'Gün içinde satılmayan vegan sandviç, poğaça ve tatlılarımız. Hepsi bitkisel içerikle hazırlanıyor.',
       pickupStart: _todayAt(18, 30),
       pickupEnd: _todayAt(19, 30),
       originalPrice: 165,
       price: 55,
       remainingCount: 5,
       createdAt: _minutesAgo(120),
+      tags: [BagTags.vegan, BagTags.vejetaryen],
     ),
     _bag(
       id: 'bag-6',
@@ -134,6 +135,7 @@ class MockBagRepository implements BagRepository {
       price: 50,
       remainingCount: 2,
       createdAt: _minutesAgo(15),
+      tags: [BagTags.vejetaryen],
     ),
     _bag(
       id: 'bag-7',
@@ -156,6 +158,7 @@ class MockBagRepository implements BagRepository {
       price: 70,
       remainingCount: 0,
       createdAt: _minutesAgo(180),
+      tags: [BagTags.vegan, BagTags.vejetaryen, BagTags.glutensiz],
     ),
     // Aynı işletmenin ikinci paketi: favori ve günlük sınır işletme bazlıdır.
     _bag(
@@ -168,6 +171,7 @@ class MockBagRepository implements BagRepository {
       price: 45,
       remainingCount: 2,
       createdAt: _minutesAgo(30),
+      tags: [BagTags.vejetaryen],
     ),
   ];
 

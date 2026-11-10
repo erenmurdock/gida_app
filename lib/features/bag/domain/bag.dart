@@ -1,3 +1,4 @@
+import '../../../core/utils/geo.dart';
 import 'bag_category.dart';
 
 /// İndirimli sürpriz paket.
@@ -10,7 +11,6 @@ class Bag {
     required this.category,
     required this.pickupStart,
     required this.pickupEnd,
-    required this.distanceKm,
     required this.originalPrice,
     required this.price,
     required this.remainingCount,
@@ -20,6 +20,7 @@ class Bag {
     required this.longitude,
     required this.rating,
     required this.reviewCount,
+    this.tags = const [],
   });
 
   /// Ücretsiz iptal, teslim başlangıcından bu kadar öncesine kadar yapılabilir.
@@ -39,7 +40,6 @@ class Bag {
   final BagCategory category;
   final DateTime pickupStart;
   final DateTime pickupEnd;
-  final double distanceKm;
   final double originalPrice;
   final double price;
   final int remainingCount;
@@ -55,6 +55,13 @@ class Bag {
   /// İşletmenin ortalama puanı (1-5).
   final double rating;
   final int reviewCount;
+
+  /// Beslenme etiketleri ([BagTags]); işletme paketi oluştururken seçer.
+  final List<String> tags;
+
+  /// İşletmenin konumu. Mesafe kullanıcının konumuna göre hesaplanır
+  /// (`distanceKmProvider`), modelde tutulmaz.
+  GeoPoint get location => GeoPoint(latitude, longitude);
 
   /// Ücretsiz iptalin son anı: teslim başlangıcından 2 saat önce.
   DateTime get cancellationDeadline =>
@@ -80,7 +87,6 @@ class Bag {
     category: category,
     pickupStart: pickupStart,
     pickupEnd: pickupEnd,
-    distanceKm: distanceKm,
     originalPrice: originalPrice,
     price: price,
     remainingCount: count,
@@ -90,5 +96,22 @@ class Bag {
     longitude: longitude,
     rating: rating,
     reviewCount: reviewCount,
+    tags: tags,
   );
+}
+
+/// Beslenme etiketleri (`bags.etiketler` dizisindeki değerler).
+abstract final class BagTags {
+  static const vegan = 'vegan';
+  static const vejetaryen = 'vejetaryen';
+  static const glutensiz = 'glutensiz';
+
+  static const all = [vegan, vejetaryen, glutensiz];
+
+  static String label(String tag) => switch (tag) {
+    vegan => 'Vegan',
+    vejetaryen => 'Vejetaryen',
+    glutensiz => 'Glutensiz',
+    _ => tag,
+  };
 }
