@@ -18,7 +18,8 @@ Kullanıcı rolleri: `musteri`, `isletme`, `admin`.
 - Konum: geolocator
 - QR: qr_flutter (üretme), mobile_scanner (okuma)
 - Modeller: freezed + json_serializable
-- Ödeme (2. aşama): iyzico veya PayTR, pazar yeri / alt üye işyeri modeli.
+- Ödeme: baştan uygulama içinde; iyzico veya PayTR, pazar yeri / alt üye işyeri
+  modeli. 1. aşamada ödeme adımı mock çalışır, gerçek entegrasyon 2. aşamada.
   Apple uygulama içi satın alma KULLANILMAZ (fiziksel ürün, uygulama dışında tüketiliyor).
 
 ## Klasör yapısı (feature-first)
@@ -76,12 +77,37 @@ Kurallar:
 
 ## Veri modeli (özet)
 - users(id, ad, telefon, email, rol)
-- businesses(id, owner_id, ad, adres, konum geography(Point), kategori, onayli)
+- businesses(id, owner_id, ad, adres, konum geography(Point), kategori, onayli,
+  commission_rate, free_until)
 - bags(id, business_id, baslik, aciklama, normal_fiyat, satis_fiyati, adet,
   kalan_adet, teslim_baslangic, teslim_bitis, tarih)
-- orders(id, bag_id, user_id, durum[odendi|teslim_edildi|iptal], teslim_kodu,
-  odeme_id, olusturma_zamani)
-- reviews(id, order_id, puan, yorum)
+- orders(id, bag_id, user_id,
+  durum[odendi|teslim_edildi|iptal_musteri|iptal_isletme|gelmedi], teslim_kodu,
+  odeme_id, commission_rate, olusturma_zamani)
+  — `commission_rate`: sipariş anındaki oran (işletmenin güncel oranından kopyalanır)
+- reviews(id, order_id, puan, yorum) — `puan` 1-5 (1. aşama), `yorum` 2. aşamada
+
+## İş kuralları
+- Paket içeriği sürprizdir; işletme sadece genel açıklama yazar. Bu bilgi
+  kullanıcıya detay ekranında açıkça gösterilir.
+- Ödeme uygulama içinde yapılır (iyzico veya PayTR pazar yeri / alt üye işyeri
+  modeli). Şimdilik ödeme adımı sahte (mock) çalışır, gerçek entegrasyon sonra
+  eklenecek.
+- Her işletmenin kaydında komisyon oranı (`commission_rate`) ve ücretsiz dönem
+  bitiş tarihi (`free_until`) tutulur. İşletmenin katıldığı tarihten itibaren ilk
+  ay komisyon %0'dır. Her siparişte o anki komisyon oranı siparişe kaydedilir.
+- Sipariş durumları: `odendi`, `teslim_edildi`, `iptal_musteri`, `iptal_isletme`,
+  `gelmedi`.
+- Müşteri, teslim başlangıcından 2 saat öncesine kadar ücretsiz iptal edebilir;
+  iptalde paket tekrar satışa açılır (`kalan_adet` +1).
+- İşletme iptal ederse ücret iade edilir. Müşteri gelmezse ücret iade edilmez.
+- Rezervasyon, teslim bitişinden 30 dakika öncesine kadar açıktır.
+- Bir kullanıcı aynı işletmenin aynı günkü paketlerinden en fazla 2 adet alabilir.
+- Detay ekranında alerjen uyarısı bulunur: içerik sürpriz olduğu için alerjisi
+  olanlar işletmeye danışmalıdır.
+- Teslim: kullanıcı QR kod + 6 haneli kod gösterir, işletme okutur, sistem
+  doğrular ve siparişi `teslim_edildi` yapar. Teslimden sonra 1-5 yıldız puan
+  istenir.
 
 ## Kritik kurallar
 - `kalan_adet` düşürme işlemi atomik olmalı: Supabase RPC (PostgreSQL fonksiyonu)
@@ -97,8 +123,9 @@ Kurallar:
 
 ## Geliştirme aşamaları
 1. Auth (telefon/SMS veya e-posta), keşfet (harita+liste), paket detayı,
-   rezervasyon, teslim kodu/QR doğrulama. Ödeme: "teslimde öde".
-2. Online ödeme, push bildirimleri, favoriler, puanlama.
+   rezervasyon, uygulama içi ödeme (mock), teslim kodu/QR doğrulama,
+   teslim sonrası 1-5 yıldız puanlama.
+2. Gerçek iyzico/PayTR entegrasyonu, push bildirimleri, favoriler, yazılı yorum.
 3. İşletme istatistikleri, kurtarılan yemek sayacı, kampanyalar.
 
 ## Kod tarzı
