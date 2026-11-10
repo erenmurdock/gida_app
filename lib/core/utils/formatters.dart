@@ -33,4 +33,39 @@ abstract final class Formatters {
     final range = timeRange(start, end);
     return isToday ? 'Bugün $range' : range;
   }
+
+  /// 4.7 → "4,7".
+  static String rating(double value) => _distance.format(value);
+
+  /// "Bugün", "Yarın", "Dün" ya da "12.11".
+  static String dayLabel(DateTime date, DateTime now) {
+    final day = DateTime(date.year, date.month, date.day);
+    final today = DateTime(now.year, now.month, now.day);
+    return switch (day.difference(today).inDays) {
+      0 => 'Bugün',
+      1 => 'Yarın',
+      -1 => 'Dün',
+      _ => DateFormat('dd.MM').format(date),
+    };
+  }
+
+  /// Saate Türkçe yönelme hâli eki ekler: "17:00'ye", "19:00'a", "18:30'a".
+  static String timeWithDative(DateTime time) {
+    final spoken = time.minute == 0 ? time.hour : time.minute;
+    return "${_time.format(time)}'${_dativeSuffix(spoken)}";
+  }
+
+  /// Sayının okunuşunun son kelimesine göre ek (0–59 arası).
+  static String _dativeSuffix(int n) {
+    if (n == 0) return 'a'; // sıfır
+    final unit = n % 10;
+    if (unit != 0) {
+      // bir, iki, üç, dört, beş, altı, yedi, sekiz, dokuz
+      const units = ['', 'e', 'ye', 'e', 'e', 'e', 'ya', 'ye', 'e', 'a'];
+      return units[unit];
+    }
+    // on, yirmi, otuz, kırk, elli
+    const tens = ['', 'a', 'ye', 'a', 'a', 'ye'];
+    return tens[n ~/ 10];
+  }
 }

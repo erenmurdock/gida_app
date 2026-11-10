@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import '../../../../core/utils/clock.dart';
 import '../../data/bag_repository.dart';
 import '../../data/mock_bag_repository.dart';
 import '../../domain/active_order.dart';
@@ -9,7 +10,7 @@ import '../../domain/bag_category.dart';
 
 /// Supabase'e geçişte yalnızca burası değişir.
 final bagRepositoryProvider = Provider<BagRepository>(
-  (ref) => MockBagRepository(),
+  (ref) => MockBagRepository(clock: ref.watch(clockProvider)),
 );
 
 /// Yakındaki tüm paketler, mesafeye göre sıralı.

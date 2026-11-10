@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/bag/presentation/bag_detail_screen.dart';
 import '../../features/discover/presentation/discover_screen.dart';
 import '../../features/favorites/presentation/favorites_screen.dart';
 import '../../features/orders/presentation/orders_screen.dart';
@@ -14,12 +15,22 @@ abstract final class AppRoutes {
   static const orders = '/siparislerim';
   static const favorites = '/favoriler';
   static const profile = '/profil';
+
+  /// Paket detayı; alt barın üzerinde tam ekran açılır.
+  static const bagDetail = '/bag/:id';
+  static String bag(String id) => '/bag/${Uri.encodeComponent(id)}';
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: AppRoutes.discover,
     routes: [
+      // Shell dışında: kök navigator'da açılır, alt bar görünmez.
+      GoRoute(
+        path: AppRoutes.bagDetail,
+        builder: (context, state) =>
+            BagDetailScreen(bagId: state.pathParameters['id']!),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             MainShell(navigationShell: navigationShell),

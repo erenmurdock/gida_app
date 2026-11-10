@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/router/app_router.dart';
 import '../../../../core/widgets/skeleton_box.dart';
 import '../providers/discover_providers.dart';
 import 'recent_bag_tile.dart';
@@ -28,7 +30,10 @@ class RecentBagsSection extends ConsumerWidget {
       data: (bags) => Column(
         children: [
           for (final bag in bags) ...[
-            RecentBagTile(bag: bag),
+            RecentBagTile(
+              bag: bag,
+              onTap: () => context.push(AppRoutes.bag(bag.id)),
+            ),
             if (bag != bags.last) const SizedBox(height: 10),
           ],
         ],

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/router/app_router.dart';
 import '../../../../core/widgets/error_retry.dart';
 import '../../../../core/widgets/skeleton_box.dart';
 import '../providers/discover_providers.dart';
@@ -40,7 +42,10 @@ class NearbyBagsSection extends ConsumerWidget {
         return _HorizontalList(
           padding: padding,
           itemCount: bags.length,
-          itemBuilder: (_, index) => NearbyBagCard(bag: bags[index]),
+          itemBuilder: (context, index) => NearbyBagCard(
+            bag: bags[index],
+            onTap: () => context.push(AppRoutes.bag(bags[index].id)),
+          ),
         );
       },
     );

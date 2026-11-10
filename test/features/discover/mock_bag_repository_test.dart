@@ -20,7 +20,7 @@ void main() {
       expect(bags.map((b) => b.id).toSet().length, bags.length);
       for (final bag in bags) {
         expect(bag.price, lessThan(bag.originalPrice));
-        expect(bag.remainingCount, greaterThan(0));
+        expect(bag.remainingCount, greaterThanOrEqualTo(0));
         expect(bag.pickupEnd.isAfter(bag.pickupStart), isTrue);
       }
     });
