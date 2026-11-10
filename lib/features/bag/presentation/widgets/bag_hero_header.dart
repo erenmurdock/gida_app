@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../../discover/domain/bag.dart';
-import '../../../discover/presentation/widgets/category_thumbnail.dart';
-import '../../../discover/presentation/widgets/remaining_badge.dart';
+import '../../domain/bag.dart';
 import 'bag_favorite_button.dart';
+import 'category_thumbnail.dart';
 import 'circle_icon_button.dart';
+import 'remaining_badge.dart';
 
 /// 232px üst görsel alanı: kategori zemini, geri / paylaş / favori butonları
 /// ve kalan paket etiketi. Durum çubuğunun altına kadar uzanır.

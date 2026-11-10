@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 import 'package:gida_app/core/router/app_router.dart';
 import 'package:gida_app/core/utils/clock.dart';
-import 'package:gida_app/features/discover/data/mock_bag_repository.dart';
-import 'package:gida_app/features/discover/presentation/providers/discover_providers.dart';
+import 'package:gida_app/features/bag/data/mock_bag_repository.dart';
+import 'package:gida_app/features/bag/presentation/providers/bag_providers.dart';
 import 'package:gida_app/main.dart';
+import 'package:go_router/go_router.dart';
 
 final _today = DateTime.now();
 DateTime _at(int h, [int m = 0]) =>
@@ -61,6 +61,12 @@ void main() {
     expect(find.text('(128 değerlendirme) · Fırın'), findsOneWidget);
     expect(find.text('Bugün 19:00–20:00'), findsOneWidget);
     expect(find.text('Moda Caddesi, Kadıköy'), findsOneWidget);
+    expect(
+      find.text(
+        'Günün ekmek ve poğaçaları. Akşam elimizde ne kalırsa onu paketliyoruz.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text("Bugün 17:00'ye kadar ücretsiz iptal"), findsOneWidget);
     expect(find.text('Rezerve et ve öde'), findsOneWidget);
     expect(tester.takeException(), isNull);

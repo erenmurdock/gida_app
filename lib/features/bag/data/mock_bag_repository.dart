@@ -1,4 +1,4 @@
-import '../domain/active_order.dart';
+import '../../orders/domain/active_order.dart';
 import '../domain/bag.dart';
 import '../domain/bag_category.dart';
 import 'bag_repository.dart';
@@ -27,7 +27,7 @@ class MockBagRepository implements BagRepository {
     Bag(
       id: 'bag-1',
       businessName: 'Moda Fırını',
-      description: 'Sürpriz ekmek ve poğaça paketi',
+      description: 'Günün ekmek ve poğaçaları. Akşam elimizde ne kalırsa onu paketliyoruz.',
       category: BagCategory.firin,
       pickupStart: _todayAt(19),
       pickupEnd: _todayAt(20),
@@ -45,7 +45,7 @@ class MockBagRepository implements BagRepository {
     Bag(
       id: 'bag-2',
       businessName: 'Bahariye Pastanesi',
-      description: 'Günün pastaları ve kurabiyeler',
+      description: 'Vitrinde kalan pasta dilimleri ve kurabiyeler. Her gün taze üretiyoruz, ertesi güne bırakmıyoruz.',
       category: BagCategory.pastane,
       pickupStart: _todayAt(20),
       pickupEnd: _todayAt(21),
@@ -63,7 +63,7 @@ class MockBagRepository implements BagRepository {
     Bag(
       id: 'bag-3',
       businessName: 'Caferağa Lokantası',
-      description: 'Günün ev yemeklerinden karışık porsiyon',
+      description: 'Günün tencere yemeklerinden kalanları karışık porsiyon olarak hazırlıyoruz. Genelde bir ana yemek, pilav ve bir yan yemek oluyor.',
       category: BagCategory.restoran,
       pickupStart: _todayAt(20, 30),
       pickupEnd: _todayAt(21, 30),
@@ -81,7 +81,7 @@ class MockBagRepository implements BagRepository {
     Bag(
       id: 'bag-4',
       businessName: 'Yeldeğirmeni Şarküteri',
-      description: 'Peynir, şarküteri ve meze karışımı',
+      description: 'Son kullanma tarihi yaklaşan peynir, şarküteri ve mezelerden bir seçki. Hepsini soğuk zincirde saklıyoruz.',
       category: BagCategory.market,
       pickupStart: _todayAt(21),
       pickupEnd: _todayAt(22),
@@ -99,7 +99,7 @@ class MockBagRepository implements BagRepository {
     Bag(
       id: 'bag-5',
       businessName: 'Kadife Sokak Kahvecisi',
-      description: 'Sandviç ve tatlı paketi',
+      description: 'Gün içinde satılmayan sandviç ve tatlılarımız. Sabah hazırladıklarımızı akşam size ayırıyoruz.',
       category: BagCategory.kafe,
       pickupStart: _todayAt(18, 30),
       pickupEnd: _todayAt(19, 30),
@@ -117,7 +117,7 @@ class MockBagRepository implements BagRepository {
     Bag(
       id: 'bag-6',
       businessName: 'Altıyol Börekçisi',
-      description: 'Su böreği ve kol böreği karışık',
+      description: 'Gün boyu açtığımız böreklerden kalanlar. Su böreği, kol böreği ya da ıspanaklı çıkabilir.',
       category: BagCategory.firin,
       pickupStart: _todayAt(17),
       pickupEnd: _todayAt(18),
@@ -135,7 +135,7 @@ class MockBagRepository implements BagRepository {
     Bag(
       id: 'bag-7',
       businessName: 'Rıhtım Ocakbaşı',
-      description: 'Izgara ve pilav menüsü',
+      description: 'Akşam servisinden kalan ızgara ve pilav. Paketleri kapanıştan hemen önce hazırlıyoruz.',
       category: BagCategory.restoran,
       pickupStart: _todayAt(22),
       pickupEnd: _todayAt(23),
@@ -153,7 +153,7 @@ class MockBagRepository implements BagRepository {
     Bag(
       id: 'bag-8',
       businessName: 'Moda Manav & Market',
-      description: 'Mevsim meyve ve sebze kasası',
+      description: 'Görüntüsü kusurlu ama tazeliğini koruyan mevsim meyve ve sebzeleri. Kasayı her gün yeniden dolduruyoruz.',
       category: BagCategory.market,
       pickupStart: _todayAt(20),
       pickupEnd: _todayAt(21, 30),

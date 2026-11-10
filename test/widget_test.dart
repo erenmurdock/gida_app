@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gida_app/features/discover/data/mock_bag_repository.dart';
-import 'package:gida_app/features/discover/presentation/providers/discover_providers.dart';
+import 'package:gida_app/features/bag/data/mock_bag_repository.dart';
+import 'package:gida_app/features/bag/presentation/providers/bag_providers.dart';
 import 'package:gida_app/main.dart';
 
 /// Mock gecikmesini (300ms) geçip ekranın oturmasını bekler.

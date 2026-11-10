@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../discover/domain/bag.dart';
-import '../../../discover/presentation/widgets/category_style.dart';
+import '../../domain/bag.dart';
 import 'business_avatar.dart';
+import 'category_style.dart';
 
 /// Baş harf avatarı, işletme adı, puan ve kategori.
 class BusinessInfoRow extends StatelessWidget {
@@ -38,9 +38,9 @@ class BusinessInfoRow extends StatelessWidget {
               Row(
                 children: [
                   const Icon(
-                    Icons.star_border_rounded,
+                    Icons.star_rounded,
                     size: 16,
-                    color: AppColors.secondary,
+                    color: AppColors.star,
                   ),
                   const SizedBox(width: 4),
                   Text(

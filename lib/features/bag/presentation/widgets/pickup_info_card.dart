@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../discover/domain/bag.dart';
+import '../../domain/bag.dart';
 import 'info_row.dart';
 
 /// Teslim saati ve adres bilgisini gösteren beyaz kart.

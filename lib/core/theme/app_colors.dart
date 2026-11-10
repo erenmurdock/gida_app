@@ -42,6 +42,9 @@ abstract final class AppColors {
   /// Açık mercan: ikon kutuları, kategori zeminleri.
   static const coralLight = Color(0xFFFCE4E0);
 
+  /// Puan yıldızı (turuncu).
+  static const star = Color(0xFFF59E0B);
+
   /// İskelet (yükleniyor) kutuları.
   static const skeleton = Color(0xFFE3EBEA);
 

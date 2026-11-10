@@ -1,7 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gida_app/features/discover/data/mock_bag_repository.dart';
-import 'package:gida_app/features/discover/domain/bag_category.dart';
+import 'package:gida_app/features/bag/data/mock_bag_repository.dart';
+import 'package:gida_app/features/bag/domain/bag_category.dart';
+import 'package:gida_app/features/bag/presentation/providers/bag_providers.dart';
 import 'package:gida_app/features/discover/presentation/providers/discover_providers.dart';
 
 void main() {

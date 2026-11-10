@@ -1,4 +1,4 @@
-import '../domain/active_order.dart';
+import '../../orders/domain/active_order.dart';
 import '../domain/bag.dart';
 
 /// Paket verisinin kaynağı. Supabase'e geçişte yeni bir uygulama yazılır ve

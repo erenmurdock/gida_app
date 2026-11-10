@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../domain/active_order.dart';
+import '../../../orders/domain/active_order.dart';
 
 /// Teslim alınmayı bekleyen siparişi gösteren nane yeşili kart.
 class ActiveOrderCard extends StatelessWidget {

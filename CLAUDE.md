@@ -28,15 +28,21 @@ lib/
   core/        # tema, sabitler, router, supabase client, ortak widget'lar
   features/
     auth/      # data/ domain/ presentation/
-    discover/  # harita + liste, yakındaki işletmeler
-    bag/       # paket detayı
-    orders/    # rezervasyonlar, teslim kodu/QR
+    bag/       # paket: Bag modeli, BagCategory, BagRepository (+ mock),
+               # bagRepositoryProvider, paket detay ekranı ve ortak paket
+               # widget'ları (kategori stili/görseli, kalan etiketi, fiyat etiketi)
+    discover/  # keşfet ekranı (harita + liste); kendi modeli yok, bag/'i kullanır
+    search/    # arama
+    orders/    # siparişler (ActiveOrder vb.), teslim kodu/QR
+    favorites/ # favoriler
     business/  # işletme modu: paket ekleme, rezervasyon listesi, QR okuma
     profile/
   main.dart
 ```
 Her feature içinde: `data/` (repository, Supabase çağrıları), `domain/` (modeller),
 `presentation/` (ekranlar, widget'lar, provider'lar).
+Bir varlığın modeli, repository'si ve repository provider'ı o varlığın
+feature'ında durur (ör. paket → `bag/`); diğer feature'lar oradan import eder.
 
 ## Tema ("Nane ve mercan", şimdilik yalnızca açık tema)
 Tanımlar: `lib/core/theme/app_colors.dart` (renk sabitleri) ve
@@ -56,6 +62,7 @@ Tanımlar: `lib/core/theme/app_colors.dart` (renk sabitleri) ve
 | Dekoratif çizgi | `AppColors.divider` | `#8AA19D` | Yalnızca ayraç ve dekoratif çizgiler; yazı/ikonda kullanılmaz |
 | Açık nane | `AppColors.mintLight` | `#D5ECE9` | İkon kutuları, kategori zemini |
 | Açık mercan | `AppColors.coralLight` | `#FCE4E0` | İkon kutuları, kategori zemini |
+| Yıldız | `AppColors.star` | `#F59E0B` | Puan yıldızı (dolu, `Icons.star_rounded`) |
 | İskelet | `AppColors.skeleton` | `#E3EBEA` | Yükleniyor kutuları |
 
 Kurallar:

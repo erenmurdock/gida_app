@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gida_app/core/utils/formatters.dart';
+import 'package:gida_app/features/bag/data/mock_bag_repository.dart';
+import 'package:gida_app/features/bag/domain/bag.dart';
+import 'package:gida_app/features/bag/domain/bag_category.dart';
 import 'package:gida_app/features/bag/presentation/widgets/business_avatar.dart';
 import 'package:gida_app/features/bag/presentation/widgets/cancellation_note.dart';
-import 'package:gida_app/features/discover/data/mock_bag_repository.dart';
-import 'package:gida_app/features/discover/domain/bag.dart';
-import 'package:gida_app/features/discover/domain/bag_category.dart';
 
 Bag _bag({required DateTime start, required DateTime end, int remaining = 3}) =>
     Bag(

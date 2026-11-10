@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../domain/bag.dart';
-import 'category_thumbnail.dart';
+import '../../../bag/domain/bag.dart';
+import '../../../bag/presentation/widgets/category_thumbnail.dart';
+import '../../../bag/presentation/widgets/price_tag.dart';
+import '../../../bag/presentation/widgets/remaining_badge.dart';
 import 'favorite_button.dart';
-import 'price_tag.dart';
-import 'remaining_badge.dart';
 
 /// "Yakınındaki paketler" yatay listesindeki kart.
 class NearbyBagCard extends StatelessWidget {

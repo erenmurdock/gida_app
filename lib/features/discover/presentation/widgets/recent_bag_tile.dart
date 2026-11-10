@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../domain/bag.dart';
-import 'category_thumbnail.dart';
-import 'price_tag.dart';
+import '../../../bag/domain/bag.dart';
+import '../../../bag/presentation/widgets/category_thumbnail.dart';
+import '../../../bag/presentation/widgets/price_tag.dart';
 
 /// "Az önce eklendi" listesindeki kompakt satır.
 class RecentBagTile extends StatelessWidget {

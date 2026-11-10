@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../discover/domain/bag.dart';
-import '../../../discover/presentation/widgets/price_tag.dart';
+import '../../domain/bag.dart';
+import 'price_tag.dart';
 
 /// Ekranın altında sabit duran fiyat ve "Rezerve et ve öde" barı.
 class BagPriceBar extends StatelessWidget {
