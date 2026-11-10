@@ -146,7 +146,7 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
 2. Gerçek iyzico/PayTR entegrasyonu, push bildirimleri, favoriler, yazılı yorum.
 3. İşletme istatistikleri, kurtarılan yemek sayacı, kampanyalar.
 
-## Mevcut durum (10.11.2026)
+## Mevcut durum (11.11.2026)
 Tamamlananlar:
 - Uygulama iskeleti: Riverpod, go_router, "Nane ve mercan" teması (Nunito).
 - Alt navigasyon (5 sekme): Keşfet, Ara, Siparişlerim, Favoriler, Profil.
@@ -204,13 +204,45 @@ Tamamlananlar:
   "Bugünkü paketler tükendi" (kart soluk); "Bugün paket yok" + bildirim
   anahtarı (kesik çizgili, dokunulmaz). Sıralama: paketi olanlar (teslim
   saatine göre) → tükenenler → paketsizler. Boş durum → "Paketleri keşfet".
-- Ortak boş durum bileşeni `core/widgets/empty_state.dart`; konum yardımcıları
-  `core/utils/geo.dart` (`GeoPoint`, `userLocationProvider`).
+- Ara sekmesi (`search/presentation/search_screen.dart`; tasarım
+  `design/ara_liste.png`, `design/ara_harita.png`): tek durum nesnesi
+  `SearchFilters` (`searchFiltersProvider`); arama kutusu 300ms debounce,
+  kendiliğinden odaklanmaz, × ile temizlenir. Boşken "Ne arıyorsun?" kategori
+  kutuları. Hızlı çipler (Şimdi alınabilir, 2 km içinde, 100 ₺ altı, Vegan),
+  filtre paneli (kategori, en yüksek fiyat, en fazla mesafe, beslenme
+  etiketleri, sıralama; canlı "X paketi göster", rozette aktif filtre sayısı).
+  Sonuç listesi (aranan kelime kalın) veya harita (flutter_map + OSM karoları,
+  fiyat işaretçileri, aynı noktadakiler yan yana, seçilince özet kart,
+  "Konumuma git", OSM atfı). Sonuç yoksa "Filtreleri temizle". Süzme yan
+  etkisiz `searchBags` (`search/domain/bag_search.dart`): yalnızca rezerve
+  edilebilir paketler; Türkçe büyük/küçük harf ve aksan katlama
+  `core/utils/turkish_text.dart`. `Bag.tags` (`BagTags`: vegan, vejetaryen,
+  glutensiz).
+- Konum: `core/location/` — `LocationService` (geolocator; izin yoksa/servis
+  kapalıysa/hata olursa `null`), `userLocationProvider` (Moda ile başlar,
+  açılışta `GidaApp` izni ister), `distanceKmProvider`. Mesafe artık modelde
+  tutulmuyor, kullanıcının konumundan hesaplanıyor. Android/iOS konum ve
+  internet izin metinleri eklendi.
+- Ortak boş durum bileşeni `core/widgets/empty_state.dart` (`message`
+  isteğe bağlı); `GeoPoint` `core/utils/geo.dart`.
 - Tarih biçimi `Formatters.orderDate` ("Bugün", "Dün", "3 Kasım"); Türkçe ay
   adları için `main` `initializeDateFormatting('tr_TR')` çağırır.
 - Testler: repository'ler, sipariş iş kuralları, `OrderActions` (iade),
   puanlama, favoriler (işletme bazlı kalp, sıralama, geri al, boş durum), geri sayım/tarih biçimleri, tasarruf hesabı, biçimlendiriciler,
-  ekran testleri (boş durumlar dahil) ve uçtan uca rezervasyon/iptal akışı.
+  ekran testleri (boş durumlar dahil) ve uçtan uca rezervasyon/iptal akışı,
+  arama/filtre/sıralama (`bag_search_test`), Türkçe metin katlama ve Ara
+  ekranı (liste, filtre paneli, harita). 117 test; tüm paket birlikte
+  ~15-60 sn'de geçiyor. Test kuralları:
+  - `flutter test` her zaman `timeout 300 flutter test` ile çalıştırılır.
+  - Harita testlerinde `mapTilesEnabledProvider` `false` ile ezilir (karo
+    isteği yok); `locationServiceProvider` sahte servisle ezilir.
+    `test/flutter_test_config.dart` geolocator kanalını "servis kapalı" diye
+    yanıtlar.
+  - Her test kendi `ProviderScope`'unu ve mock repository'lerini kurar;
+    testler arası paylaşılan durum yoktur.
+  - (11.11.2026) "Testler birlikte donuyor" sorunu yeniden üretilemedi;
+    kod tarafında neden bulunmadı, en olası neden o sıradaki dolu disktir
+    (test derleme çıktıları yazılamıyordu).
 
 Bilinen eksikler:
 - Backend yok: Supabase, auth ve gerçek veri eklenmedi; tüm veri mock.
@@ -222,14 +254,17 @@ Bilinen eksikler:
 - Komisyon oranı mock'ta sabit 0 (ücretsiz dönem); `businesses` tablosu yok.
 - Siparişler yalnızca bellekte; uygulama kapanınca silinir. Süresi geçen
   `odendi` siparişler yalnızca listede "geçmiş"e düşer, `gelmedi` yapılmaz.
-- Ara ve Profil ekranları boş (yalnızca başlık).
+- Profil ekranı boş (yalnızca başlık).
+- Arama istemcide süzülüyor; Supabase'de metin ve mesafe süzmesi RPC'ye
+  taşınmalı. Arama/filtre durumu yalnızca bellekte.
 - Puan yalnızca bellekte (`Order.rating`); Supabase'de `reviews` tablosuna
   yazılacak. Yazılı yorum 2. aşamada.
 - Favoriler ve bildirim tercihleri yalnızca bellekte; uygulama kapanınca
   silinir. "Paket çıkınca bildirim" anahtarı yalnızca tercihi kaydeder; push
   bildirimi 2. aşamada.
-- Konum sabit (`GeoPoint.moda`); geolocator ve harita (flutter_map) yok.
-  Sipariş onayında mesafe gösterilmiyor (yalnızca "Adres").
+- Harita yalnızca Ara sekmesinde; Keşfet'te harita yok. OSM'nin ücretsiz
+  karo sunucusu kullanılıyor (kullanım artarsa ücretli sağlayıcıya geçilmeli).
+  Konum seçici yok. Sipariş onayında mesafe gösterilmiyor (yalnızca "Adres").
 - İşlevsiz butonlar: konum seçici, bildirimler, paylaş, ödeme yöntemi
   "Değiştir" ("Yakında"), "Tümünü gör" (şimdilik Ara'ya gider).
 - Teslim doğrulama (işletme QR okuma) yok; teslim yalnızca debug uzun
@@ -238,7 +273,8 @@ Bilinen eksikler:
 - Metinler kod içinde; ARB dosyalarına taşınmadı.
 - Nunito çalışma anında indiriliyor; assets'e gömülmedi. `google_fonts` ^8'de
   sabit (9.x mevcut Flutter sürümüyle derlenmiyor).
-- Görünüm, yol tarifi ve QR okunabilirliği gerçek cihazda doğrulanmadı.
+- Görünüm, yol tarifi, QR okunabilirliği, konum izni ve harita karoları
+  gerçek cihazda doğrulanmadı.
 
 Sıradaki adım: işletme modu (paket ekleme, rezervasyon listesi, QR okuma ile
 teslim doğrulama), ardından Supabase + auth.
