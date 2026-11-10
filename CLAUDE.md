@@ -37,6 +37,31 @@ lib/
 Her feature içinde: `data/` (repository, Supabase çağrıları), `domain/` (modeller),
 `presentation/` (ekranlar, widget'lar, provider'lar).
 
+## Tema ("Nane ve mercan", şimdilik yalnızca açık tema)
+Tanımlar: `lib/core/theme/app_colors.dart` (renk sabitleri) ve
+`lib/core/theme/app_theme.dart` (Material 3 `ThemeData`). Font: **Nunito** (`google_fonts`).
+
+| Rol | Sabit | Renk | Kullanım |
+|---|---|---|---|
+| Ana renk | `AppColors.primary` | `#0F766E` | Butonlar, seçili sekme, linkler |
+| Ana renk üstü yazı | `AppColors.onPrimary` | `#FFFFFF` | Dolu buton yazısı |
+| Vurgu (mercan) | `AppColors.secondary` | `#FF6B5B` | İndirimli fiyat etiketi, dikkat çeken öğeler |
+| Mercan üstü yazı | `AppColors.onSecondary` | `#4A0F08` | Mercan zemin üzerindeki yazı |
+| Arka plan | `AppColors.background` | `#F3F8F7` | Scaffold / AppBar zemini |
+| Yüzey | `AppColors.surface` | `#FFFFFF` | Kartlar, alt navigasyon barı |
+| Ana yazı | `AppColors.textPrimary` | `#13302D` | Başlık ve gövde metni |
+| İkincil yazı | `AppColors.textSecondary` | `#56706C` | Açıklama, yardımcı metin |
+| Pasif | `AppColors.inactive` | `#8AA19D` | Pasif ikon, seçili olmayan sekme, üstü çizili eski fiyat |
+
+Kurallar:
+- Kodda renk asla doğrudan yazılmaz (`Color(0x...)`, `Colors.xxx` yasak);
+  her zaman `AppColors` veya `Theme.of(context)` kullanılır.
+- `ColorScheme.fromSeed` sonrası yukarıdaki renkler `copyWith` ile birebir ezilir.
+- Kartlar: 12px köşe yuvarlaklığı, gölgesiz (elevation 0).
+- Butonlar: dolu nane yeşili, 12px yuvarlak köşe.
+- Alt bar: beyaz zemin; seçili sekme `primary`, diğerleri `inactive`.
+- Material 3 yüzey tonlaması (`surfaceTint`) kapalı.
+
 ## Veri modeli (özet)
 - users(id, ad, telefon, email, rol)
 - businesses(id, owner_id, ad, adres, konum geography(Point), kategori, onayli)

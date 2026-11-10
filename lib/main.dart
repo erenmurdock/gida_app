@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/app_router.dart';
+import 'core/theme/app_theme.dart';
 
 void main() {
   runApp(const ProviderScope(child: GidaApp()));
@@ -16,7 +17,7 @@ class GidaApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'Gıda App',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: Colors.green, useMaterial3: true),
+      theme: AppTheme.light,
       routerConfig: router,
     );
   }
