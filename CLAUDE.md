@@ -135,6 +135,38 @@ Kurallar:
 2. Gerçek iyzico/PayTR entegrasyonu, push bildirimleri, favoriler, yazılı yorum.
 3. İşletme istatistikleri, kurtarılan yemek sayacı, kampanyalar.
 
+## Mevcut durum (10.11.2026)
+Tamamlananlar:
+- Uygulama iskeleti: Riverpod, go_router, "Nane ve mercan" teması (Nunito).
+- Alt navigasyon (5 sekme): Keşfet, Ara, Siparişlerim, Favoriler, Profil.
+- Keşfet ekranı: konum başlığı, arama kutusu (→ Ara), aktif sipariş kartı
+  (→ Siparişlerim), kategori filtresi, "Yakınındaki paketler", "Az önce eklendi";
+  yükleniyor / hata / boş durumları.
+- Paket detay ekranı (`/bag/:id`, alt barın üzerinde tam ekran): işletme bilgisi,
+  teslim saati, adres + yol tarifi (url_launcher), sürpriz/alerjen uyarısı,
+  ücretsiz iptal saati, sabit fiyat barı. "Tükendi" ve "Rezervasyon kapandı"
+  durumları iş kurallarına göre.
+- Veri: `MockBagRepository` (8 Kadıköy işletmesi, 300ms gecikme), favoriler
+  (Keşfet ve detay aynı durumu paylaşır), test için `clockProvider`.
+- Testler: repository, iş kuralı getter'ları, biçimlendiriciler ve ekran testleri.
+
+Bilinen eksikler:
+- Backend yok: Supabase, auth ve gerçek veri eklenmedi; tüm veri mock.
+- Ara, Siparişlerim, Favoriler, Profil ekranları boş (yalnızca başlık).
+- Favoriler yalnızca bellekte; uygulama kapanınca silinir.
+- Konum sabit ("Moda, Kadıköy"); geolocator ve harita (flutter_map) yok.
+- İşlevsiz butonlar: konum seçici, bildirimler, paylaş ("Yakında"),
+  "Tümünü gör" (şimdilik Ara'ya gider), "Rezerve et ve öde" ("Yakında").
+- Kişi başı günlük 2 paket sınırı uygulanmadı (sunucu tarafında RPC ile yapılacak).
+- Modeller düz sınıf; freezed/json_serializable henüz kullanılmıyor.
+- Metinler kod içinde; ARB dosyalarına taşınmadı.
+- Nunito çalışma anında indiriliyor; assets'e gömülmedi. `google_fonts` ^8'de
+  sabit (9.x mevcut Flutter sürümüyle derlenmiyor).
+- Görünüm ve yol tarifi gerçek cihazda doğrulanmadı.
+
+Sıradaki adım: rezervasyon ve ödeme akışı (mock ödeme, sipariş onayı, QR kodlu
+teslim ekranı).
+
 ## Kod tarzı
 - `flutter analyze` uyarısız olmalı; `dart format` uygulanmış olmalı.
 - Widget'lar küçük ve tek sorumluluklu; iş mantığı provider/repository'de.
