@@ -29,8 +29,21 @@ abstract final class AppColors {
   /// İkincil yazı rengi.
   static const textSecondary = Color(0xFF56706C);
 
-  /// Pasif ikonlar ve üstü çizili eski fiyat.
-  static const inactive = Color(0xFF8AA19D);
+  /// Pasif ikon ve pasif yazı (seçili olmayan sekme, üstü çizili eski fiyat).
+  /// Okunabilirlik için ikincil yazı rengiyle aynıdır.
+  static const inactive = textSecondary;
+
+  /// Yalnızca dekoratif çizgiler ve ayraçlar için.
+  static const divider = Color(0xFF8AA19D);
+
+  /// Açık nane: ikon kutuları, kategori zeminleri.
+  static const mintLight = Color(0xFFD5ECE9);
+
+  /// Açık mercan: ikon kutuları, kategori zeminleri.
+  static const coralLight = Color(0xFFFCE4E0);
+
+  /// İskelet (yükleniyor) kutuları.
+  static const skeleton = Color(0xFFE3EBEA);
 
   /// Şeffaf (Material 3 yüzey tonlamasını kapatmak için).
   static const transparent = Color(0x00000000);

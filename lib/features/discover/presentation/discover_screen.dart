@@ -1,12 +1,92 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../../core/widgets/placeholder_screen.dart';
+import '../../../core/router/app_router.dart';
+import 'providers/discover_providers.dart';
+import 'widgets/active_order_section.dart';
+import 'widgets/category_chips.dart';
+import 'widgets/discover_header.dart';
+import 'widgets/nearby_bags_section.dart';
+import 'widgets/recent_bags_section.dart';
+import 'widgets/search_bar_button.dart';
+import 'widgets/section_header.dart';
 
-class DiscoverScreen extends StatelessWidget {
+/// Keşfet ekranı (tasarım: design/kesfet.png).
+class DiscoverScreen extends ConsumerWidget {
   const DiscoverScreen({super.key});
 
+  static const _gutter = EdgeInsets.symmetric(horizontal: 20);
+
+  Future<Object?> _refresh(WidgetRef ref) {
+    ref.invalidate(activeOrderProvider);
+    return ref.refresh(nearbyBagsProvider.future);
+  }
+
   @override
-  Widget build(BuildContext context) {
-    return const PlaceholderScreen(title: 'Keşfet');
+  Widget build(BuildContext context, WidgetRef ref) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: () => _refresh(ref),
+          child: ListView(
+            padding: const EdgeInsets.only(top: 12, bottom: 24),
+            children: [
+              const Padding(
+                padding: _gutter,
+                // Gerçek konum geolocator ile eklenecek.
+                child: DiscoverHeader(locationName: 'Moda, Kadıköy'),
+              ),
+              const SizedBox(height: 20),
+              Padding(
+                padding: _gutter,
+                child: Text(
+                  'Bugün neyi kurtarıyoruz?',
+                  style: textTheme.headlineSmall?.copyWith(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Padding(
+                padding: _gutter,
+                child: SearchBarButton(
+                  onTap: () => context.go(AppRoutes.search),
+                ),
+              ),
+              ActiveOrderSection(
+                padding: _gutter.copyWith(top: 16),
+                onTap: () => context.go(AppRoutes.orders),
+              ),
+              const SizedBox(height: 16),
+              const CategoryChips(padding: _gutter),
+              const SizedBox(height: 12),
+              Padding(
+                padding: _gutter,
+                child: SectionHeader(
+                  title: 'Yakınındaki paketler',
+                  actionLabel: 'Tümünü gör',
+                  // Tam liste ekranı gelene kadar arama sekmesine yönlendirir.
+                  onAction: () => context.go(AppRoutes.search),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const NearbyBagsSection(padding: _gutter),
+              const SizedBox(height: 20),
+              const Padding(
+                padding: _gutter,
+                child: SectionHeader(title: 'Az önce eklendi'),
+              ),
+              const SizedBox(height: 8),
+              const Padding(padding: _gutter, child: RecentBagsSection()),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

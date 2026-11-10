@@ -20,7 +20,8 @@ abstract final class AppTheme {
           surface: AppColors.surface,
           onSurface: AppColors.textPrimary,
           onSurfaceVariant: AppColors.textSecondary,
-          outline: AppColors.inactive,
+          outline: AppColors.divider,
+          outlineVariant: AppColors.divider,
           surfaceTint: AppColors.transparent,
         );
 

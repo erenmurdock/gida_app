@@ -51,7 +51,11 @@ Tanımlar: `lib/core/theme/app_colors.dart` (renk sabitleri) ve
 | Yüzey | `AppColors.surface` | `#FFFFFF` | Kartlar, alt navigasyon barı |
 | Ana yazı | `AppColors.textPrimary` | `#13302D` | Başlık ve gövde metni |
 | İkincil yazı | `AppColors.textSecondary` | `#56706C` | Açıklama, yardımcı metin |
-| Pasif | `AppColors.inactive` | `#8AA19D` | Pasif ikon, seçili olmayan sekme, üstü çizili eski fiyat |
+| Pasif | `AppColors.inactive` | `#56706C` | Pasif ikon/yazı, seçili olmayan sekme, üstü çizili eski fiyat (okunabilirlik için ikincil yazıyla aynı) |
+| Dekoratif çizgi | `AppColors.divider` | `#8AA19D` | Yalnızca ayraç ve dekoratif çizgiler; yazı/ikonda kullanılmaz |
+| Açık nane | `AppColors.mintLight` | `#D5ECE9` | İkon kutuları, kategori zemini |
+| Açık mercan | `AppColors.coralLight` | `#FCE4E0` | İkon kutuları, kategori zemini |
+| İskelet | `AppColors.skeleton` | `#E3EBEA` | Yükleniyor kutuları |
 
 Kurallar:
 - Kodda renk asla doğrudan yazılmaz (`Color(0x...)`, `Colors.xxx` yasak);
@@ -61,6 +65,14 @@ Kurallar:
 - Butonlar: dolu nane yeşili, 12px yuvarlak köşe.
 - Alt bar: beyaz zemin; seçili sekme `primary`, diğerleri `inactive`.
 - Material 3 yüzey tonlaması (`surfaceTint`) kapalı.
+- Dokunulabilir alanlar en az 44×44px.
+
+## Tasarımlar
+- Tasarımlar `design/` klasöründe durur (ör. `design/kesfet.png`). Yeni ekran
+  yaparken önce oradaki görsele bak.
+- Ekranın her bileşeni ayrı dosyada: `features/<feature>/presentation/widgets/`.
+- Fiyat, mesafe ve saat biçimleri için `core/utils/formatters.dart` kullanılır
+  ("60 ₺", "0,4 km", "19:00–20:00").
 
 ## Veri modeli (özet)
 - users(id, ad, telefon, email, rol)
