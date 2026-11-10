@@ -45,7 +45,10 @@ class OrderConfirmationScreen extends ConsumerWidget {
                   child: CircleIconButton(
                     icon: Icons.close,
                     tooltip: 'Kapat',
-                    onPressed: () => context.go(AppRoutes.discover),
+                    // Siparişlerim'den açıldıysa oraya, değilse Keşfet'e.
+                    onPressed: () => context.canPop()
+                        ? context.pop()
+                        : context.go(AppRoutes.discover),
                   ),
                 ),
               ),

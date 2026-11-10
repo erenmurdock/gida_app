@@ -63,7 +63,8 @@ Tanımlar: `lib/core/theme/app_colors.dart` (renk sabitleri) ve
 | Açık nane | `AppColors.mintLight` | `#D5ECE9` | İkon kutuları, kategori zemini |
 | Açık mercan | `AppColors.coralLight` | `#FCE4E0` | İkon kutuları, kategori zemini |
 | Yıldız | `AppColors.star` | `#F59E0B` | Puan yıldızı (dolu, `Icons.star_rounded`) |
-| Tehlike | `AppColors.danger` | `#B42318` | İptal butonu, hata mesajları |
+| Tehlike | `AppColors.danger` | `#B42318` | İptal butonu, hata mesajları, "Teslim alınmadı" etiketi |
+| Nötr açık | `AppColors.neutralLight` | `#E9EEED` | Sekme seçici zemini, "İptal edildi" etiketi |
 | İskelet | `AppColors.skeleton` | `#E3EBEA` | Yükleniyor kutuları |
 
 Kurallar:
@@ -165,8 +166,26 @@ Tamamlananlar:
   "Kart •••• 4242"). `Bag` ve `Order` `businessId` taşır (günlük sınır için).
   Favoriler (Keşfet ve detay aynı durumu paylaşır), test için `clockProvider`.
   Testlerde `mockBagRepositoryProvider` ezilir; sipariş mock'u da onu kullanır.
+- Siparişlerim sekmesi (`orders/presentation/orders_screen.dart`):
+  "Aktif (n)" / "Geçmiş" seçici.
+  - Aktif: teslim şeridi + dakikada bir güncellenen geri sayım
+    (`minuteClockProvider`), teslim kodu, "QR'ı göster" (→ `/order/:id`),
+    boş durum ("Paketleri keşfet" → Keşfet).
+  - Geçmiş: tasarruf özeti (yalnızca teslim alınanlar), durum etiketleri,
+    iptallerde "X ₺ iade edildi", puansız teslimlerde 5 yıldızla puanlama.
+  - Sipariş sayfasındaki kapat butonu artık geri döner (yığın boşsa Keşfet).
+- `Order`: `category`, `rating` (1-5, `null` = puanlanmadı).
+  `OrderRepository.rateOrder` yalnızca teslim alınmış ve puansız siparişe izin
+  verir. `MockOrderRepository` başlangıçta son 2 haftadan 5 geçmiş sipariş
+  içerir (`seedHistory: false` ile kapatılır).
+- GEÇİCİ (TODO isletme-modu): debug modunda aktif sipariş kartına uzun basınca
+  sipariş `teslimEdildi` olur (`OrderActions.debugMarkPickedUp`). İşletme QR
+  okuma gelince kaldırılacak.
+- Tarih biçimi `Formatters.orderDate` ("Bugün", "Dün", "3 Kasım"); Türkçe ay
+  adları için `main` `initializeDateFormatting('tr_TR')` çağırır.
 - Testler: repository'ler, sipariş iş kuralları, `OrderActions` (iade),
-  biçimlendiriciler, ekran testleri ve uçtan uca rezervasyon/iptal akışı.
+  puanlama, geri sayım/tarih biçimleri, tasarruf hesabı, biçimlendiriciler,
+  ekran testleri (boş durumlar dahil) ve uçtan uca rezervasyon/iptal akışı.
 
 Bilinen eksikler:
 - Backend yok: Supabase, auth ve gerçek veri eklenmedi; tüm veri mock.
@@ -178,22 +197,24 @@ Bilinen eksikler:
 - Komisyon oranı mock'ta sabit 0 (ücretsiz dönem); `businesses` tablosu yok.
 - Siparişler yalnızca bellekte; uygulama kapanınca silinir. Süresi geçen
   `odendi` siparişler yalnızca listede "geçmiş"e düşer, `gelmedi` yapılmaz.
-- Ara, Siparişlerim, Favoriler, Profil ekranları boş (yalnızca başlık).
-  Aktif/geçmiş sipariş provider'ları hazır, Siparişlerim listesi yapılmadı.
+- Ara, Favoriler, Profil ekranları boş (yalnızca başlık).
+- Puan yalnızca bellekte (`Order.rating`); Supabase'de `reviews` tablosuna
+  yazılacak. Yazılı yorum 2. aşamada.
 - Favoriler yalnızca bellekte; uygulama kapanınca silinir.
 - Konum sabit ("Moda, Kadıköy"); geolocator ve harita (flutter_map) yok.
   Sipariş onayında mesafe gösterilmiyor (yalnızca "Adres").
 - İşlevsiz butonlar: konum seçici, bildirimler, paylaş, ödeme yöntemi
   "Değiştir" ("Yakında"), "Tümünü gör" (şimdilik Ara'ya gider).
-- Teslim doğrulama (işletme QR okuma) ve teslim sonrası puanlama yok.
+- Teslim doğrulama (işletme QR okuma) yok; teslim yalnızca debug uzun
+  basışıyla taklit ediliyor.
 - Modeller düz sınıf; freezed/json_serializable henüz kullanılmıyor.
 - Metinler kod içinde; ARB dosyalarına taşınmadı.
 - Nunito çalışma anında indiriliyor; assets'e gömülmedi. `google_fonts` ^8'de
   sabit (9.x mevcut Flutter sürümüyle derlenmiyor).
 - Görünüm, yol tarifi ve QR okunabilirliği gerçek cihazda doğrulanmadı.
 
-Sıradaki adım: Siparişlerim ekranı (aktif/geçmiş listeler), ardından işletme
-modunda QR okuma ile teslim doğrulama ve teslim sonrası 1-5 yıldız puanlama.
+Sıradaki adım: işletme modu (paket ekleme, rezervasyon listesi, QR okuma ile
+teslim doğrulama), ardından Supabase + auth.
 
 ## Kod tarzı
 - `flutter analyze` uyarısız olmalı; `dart format` uygulanmış olmalı.

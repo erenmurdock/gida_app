@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../bag/domain/bag.dart';
 import '../../../bag/presentation/providers/bag_providers.dart';
 import '../../../discover/presentation/providers/discover_providers.dart';
+import '../../data/mock_order_repository.dart';
 import '../../domain/order.dart';
 import '../../domain/order_exception.dart';
 import 'order_providers.dart';
@@ -46,6 +47,27 @@ class OrderActions {
     _ref.invalidate(orderByIdProvider(order.id));
     _refresh(order.bagId);
     return cancelled;
+  }
+
+  /// Teslim alınmış siparişe 1-5 puan verir.
+  Future<Order> rate(Order order, int rating) async {
+    final rated = await _ref
+        .read(orderRepositoryProvider)
+        .rateOrder(order.id, rating);
+    _ref
+      ..invalidate(pastOrdersProvider)
+      ..invalidate(orderByIdProvider(order.id));
+    return rated;
+  }
+
+  /// TODO(isletme-modu): Geçici, yalnızca debug. İşletme QR okuyup teslimi
+  /// doğrulayana kadar teslim almayı taklit eder. Mock dışında bir şey yapmaz.
+  Future<void> debugMarkPickedUp(Order order) async {
+    final repository = _ref.read(orderRepositoryProvider);
+    if (repository is! MockOrderRepository) return;
+    await repository.debugMarkPickedUp(order.id);
+    _ref.invalidate(orderByIdProvider(order.id));
+    _refresh(order.bagId);
   }
 
   void _refresh(String bagId) {

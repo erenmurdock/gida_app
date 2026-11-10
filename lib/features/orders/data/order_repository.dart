@@ -24,4 +24,9 @@ abstract interface class OrderRepository {
 
   /// Müşteri iptali. Süre geçtiyse `CancellationClosedException` fırlatır.
   Future<Order> cancelOrder(String orderId);
+
+  /// Teslim alınmış siparişe 1-5 puan verir (Supabase'de `reviews` kaydı).
+  /// Teslim alınmamışsa `OrderNotRateableException`, zaten puanlanmışsa
+  /// `AlreadyRatedException`; puan aralık dışındaysa `ArgumentError`.
+  Future<Order> rateOrder(String orderId, int rating);
 }

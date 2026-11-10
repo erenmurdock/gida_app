@@ -1,3 +1,4 @@
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 
 /// Arayüzde gösterilen sayı ve saat biçimleri (Türkçe).
@@ -7,6 +8,16 @@ abstract final class Formatters {
   static final _priceDecimal = NumberFormat('#,##0.00', _locale);
   static final _distance = NumberFormat('0.0', _locale);
   static final _time = DateFormat('HH:mm');
+  static final _dayMonth = _turkishDateFormat('d MMMM');
+  static final _dayMonthYear = _turkishDateFormat('d MMMM y');
+
+  /// Türkçe ay adları için yerel veri gerekir. `main` bunu bekleyerek yükler;
+  /// testler gibi `main`'siz çalışmalar için burada da yüklenir (yerel veri
+  /// eşzamanlı yüklendiği için beklemek gerekmez).
+  static DateFormat _turkishDateFormat(String pattern) {
+    initializeDateFormatting(_locale);
+    return DateFormat(pattern, _locale);
+  }
 
   /// 60 → "60 ₺", 59.9 → "59,90 ₺".
   /// Sayı ile ₺ arasında bölünmeyen boşluk (NBSP) kullanılır.
@@ -51,6 +62,32 @@ abstract final class Formatters {
       -1 => 'Dün',
       _ => DateFormat('dd.MM').format(date),
     };
+  }
+
+  /// Geçmiş sipariş tarihi: "Bugün", "Dün", "3 Kasım"; başka yıldaysa
+  /// "3 Kasım 2025".
+  static String orderDate(DateTime date, DateTime now) {
+    final day = DateTime(date.year, date.month, date.day);
+    final today = DateTime(now.year, now.month, now.day);
+    return switch (day.difference(today).inDays) {
+      0 => 'Bugün',
+      -1 => 'Dün',
+      _ when date.year == now.year => _dayMonth.format(date),
+      _ => _dayMonthYear.format(date),
+    };
+  }
+
+  /// Teslim başlangıcına kalan süre: "2 sa 15 dk sonra", "45 dk sonra",
+  /// "2 sa sonra"; başladıysa "Şimdi teslim alabilirsin". Dakika yukarı
+  /// yuvarlanır, "0 dk" hiç görünmez.
+  static String pickupCountdown(DateTime start, DateTime now) {
+    if (!now.isBefore(start)) return 'Şimdi teslim alabilirsin';
+    final minutes = (start.difference(now).inSeconds / 60).ceil();
+    final hours = minutes ~/ 60;
+    final rest = minutes % 60;
+    if (hours == 0) return '$rest dk sonra';
+    if (rest == 0) return '$hours sa sonra';
+    return '$hours sa $rest dk sonra';
   }
 
   /// Saate Türkçe yönelme hâli eki ekler: "17:00'ye", "19:00'a", "18:30'a".

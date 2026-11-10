@@ -25,6 +25,9 @@ String orderErrorMessage(Object error) => switch (error) {
     'Ücretsiz iptal süresi doldu; sipariş iptal edilemiyor.',
   OrderNotActiveException() => 'Bu sipariş artık iptal edilemiyor.',
   OrderNotFoundException() => 'Sipariş bulunamadı.',
+  OrderNotRateableException() =>
+    'Yalnızca teslim aldığın siparişleri puanlayabilirsin.',
+  AlreadyRatedException() => 'Bu siparişi zaten puanladın.',
   PaymentException() =>
     'Ödeme alınamadı. Kart bilgilerini kontrol edip tekrar dene.',
   _ => 'Bir şeyler ters gitti. Lütfen tekrar dene.',

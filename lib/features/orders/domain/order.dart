@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../bag/domain/bag.dart';
+import '../../bag/domain/bag_category.dart';
 import 'order_status.dart';
 
 /// Kullanıcının ödemesini yaptığı paket siparişi.
@@ -10,6 +11,7 @@ class Order {
     required this.bagId,
     required this.businessId,
     required this.businessName,
+    required this.category,
     required this.address,
     required this.latitude,
     required this.longitude,
@@ -24,6 +26,7 @@ class Order {
     required this.pickupCode,
     required this.createdAt,
     this.paymentId,
+    this.rating,
   });
 
   /// Bir kullanıcı aynı işletmenin aynı günkü paketlerinden en fazla bu kadar
@@ -34,6 +37,9 @@ class Order {
   final String bagId;
   final String businessId;
   final String businessName;
+
+  /// Paketin kategorisi (listede ikon için).
+  final BagCategory category;
   final String address;
   final double latitude;
   final double longitude;
@@ -57,6 +63,13 @@ class Order {
   /// Ödeme sağlayıcısındaki işlem numarası (`orders.odeme_id`).
   final String? paymentId;
 
+  /// Teslimden sonra verilen 1-5 puan; `null` = puanlanmadı.
+  /// Supabase'de `reviews.puan` sütunundan gelir.
+  final int? rating;
+
+  static const minRating = 1;
+  static const maxRating = 5;
+
   /// Ücretsiz iptalin son anı: teslim başlangıcından 2 saat önce.
   DateTime get cancellationDeadline =>
       pickupStart.subtract(Bag.freeCancellationWindow);
@@ -67,17 +80,21 @@ class Order {
   bool canCancelForFree(DateTime now) =>
       isActive && now.isBefore(cancellationDeadline);
 
+  /// Teslim alınmış ve henüz puanlanmamış.
+  bool get canBeRated => status == OrderStatus.teslimEdildi && rating == null;
+
   /// Kurtarılan değer: indirimsiz toplam − ödenen.
   double get savings => originalTotal - totalPrice;
 
   /// QR kodun içeriği; işletme okutunca sipariş ve kod birlikte doğrulanır.
   String get qrPayload => jsonEncode({'orderId': id, 'pickupCode': pickupCode});
 
-  Order copyWith({OrderStatus? status}) => Order(
+  Order copyWith({OrderStatus? status, int? rating}) => Order(
     id: id,
     bagId: bagId,
     businessId: businessId,
     businessName: businessName,
+    category: category,
     address: address,
     latitude: latitude,
     longitude: longitude,
@@ -92,5 +109,6 @@ class Order {
     pickupCode: pickupCode,
     createdAt: createdAt,
     paymentId: paymentId,
+    rating: rating ?? this.rating,
   );
 }

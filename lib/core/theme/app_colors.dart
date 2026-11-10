@@ -48,6 +48,10 @@ abstract final class AppColors {
   /// Tehlike/iptal (kırmızı): iptal butonu, hata mesajları.
   static const danger = Color(0xFFB42318);
 
+  /// Açık gri-yeşil: sekme seçici zemini, nötr ("İptal edildi") etiket.
+  /// Üzerindeki ikincil yazı 4,5:1 kontrastı sağlar.
+  static const neutralLight = Color(0xFFE9EEED);
+
   /// İskelet (yükleniyor) kutuları.
   static const skeleton = Color(0xFFE3EBEA);
 

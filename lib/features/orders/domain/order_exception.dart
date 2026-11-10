@@ -44,3 +44,13 @@ final class OrderNotActiveException extends OrderException {
 final class CancellationClosedException extends OrderException {
   const CancellationClosedException();
 }
+
+/// Yalnızca teslim alınmış siparişler puanlanabilir.
+final class OrderNotRateableException extends OrderException {
+  const OrderNotRateableException();
+}
+
+/// Sipariş zaten puanlanmış.
+final class AlreadyRatedException extends OrderException {
+  const AlreadyRatedException();
+}

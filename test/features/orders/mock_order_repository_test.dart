@@ -48,6 +48,7 @@ void main() {
     orders = MockOrderRepository(
       bags: bags,
       delay: Duration.zero,
+      seedHistory: false,
       clock: () => now,
     );
   });
