@@ -126,7 +126,8 @@ iptal_isletme|gelmedi), `odeme_yontemi` (online|teslimde), `odeme_durumu`
   0.15, free_until, onay_zamani) — yalnızca herkese açılabilecek alanlar.
   `onaylandi` ise `onay_zamani` dolu olmalı (CHECK). `free_until` = onay + 1
   ay (onay RPC'si yazacak); `commission_rate` ücretsiz dönemden sonraki oran.
-  Puan ve değerlendirme sayısı `reviews`'tan hesaplanır (görünüm / RPC).
+  Puan ve değerlendirme sayısı `reviews`'tan `business_rating` ile
+  hesaplanır (bkz. "Okuma RPC'leri ve görünümleri").
 - business_private(business_id PK/FK, yetkili_ad, vergi_no 10-11 rakam,
   iban `TR`+24 rakam) — hassas alanlar ayrı tabloda, çünkü RLS sütun
   gizleyemez; yalnızca işletme üyelerine açılacak.
@@ -200,6 +201,40 @@ biter, her kontrol için GEÇTİ/KALDI). O: okuma, Y: yazma, —: yok. "kendi" =
   sonra yalnızca gereken (gerekirse sütun bazlı) GRANT'ler ve politikalar;
   `rls_check.sql`'e kontrol eklenir.
 
+### Okuma RPC'leri ve görünümleri
+Kaynak: `supabase/migrations/*_read_rpcs.sql`; kontrol betiği
+`supabase/tests/read_rpcs_check.sql` (`rls_check.sql` ile aynı düzen).
+Hepsini anon ve authenticated çağırır/okur (giriş öncesi göz atma); EXECUTE
+PUBLIC'ten alınmış, yalnızca bu iki role verilmiş. Yalnızca
+`durum = onaylandi` işletmeler (açık süzgeç: üye politikası sahibine
+beklemedeki işletmesini de gösterir); gizli sütunlar hiçbir çıktıda yok.
+
+| Ad | Tür | Parametreler | Dönüş | Kullanan |
+|---|---|---|---|---|
+| `nearby_bags` | RPC (invoker) | `p_lat, p_lng` (float8), `p_yaricap_m` (varsayılan 10000, en fazla 50000) | `setof bag_listing`, mesafeye göre | Keşfet (yakındaki, "Az önce eklendi": `olusturma_zamani` ile istemcide) |
+| `search_bags` | RPC (invoker) | `nearby_bags`'inkiler + `p_metin`, `p_kategoriler isletme_kategorisi[]`, `p_max_fiyat`, `p_simdi_alinabilir`, `p_etiketler text[]`, `p_siralama` (`mesafe`\|`fiyat`\|`teslim_saati`) | `setof bag_listing` | Ara (`SearchFilters`; `maxDistanceKm` → `p_yaricap_m`, "sınırsız" = 10000) |
+| `bag_listings` | görünüm (`security_invoker`) | PostgREST süzgeci: `id = …` ya da `business_id in (…) and bugun` | paket + işletmenin açık alanları, `lat/lng`, puan, `bugun`, `konum` | Paket detayı, Favoriler'in bugünkü paketleri (yarıçaptan bağımsız) |
+| `business_listings` | görünüm (`security_invoker`) | `id = …` / `id in (…)` | `id, ad, adres, kategori, konum, lat, lng, puan, degerlendirme_sayisi, olusturma_zamani` | `getBusinessById`, Favoriler kartı |
+| `business_rating` | fonksiyon (security definer) | `p_business_id` | tek satır `(puan numeric(3,2), degerlendirme_sayisi)`; onaysız/yok → (0, 0) | görünümler (doğrudan /rpc ile de çağrılabilir) |
+
+- `bag_listing` (tip): `id, business_id, baslik, aciklama, normal_fiyat,
+  satis_fiyati, adet, kalan_adet, teslim_baslangic, teslim_bitis, tarih,
+  etiketler, olusturma_zamani, isletme_ad, isletme_adres, kategori, lat, lng,
+  puan, degerlendirme_sayisi, mesafe_m`. Puan yoksa 0.
+- `nearby_bags`: bugünün (`bags.tarih` = bugünün Europe/Istanbul günü)
+  paketleri; tükenen ve rezervasyonu kapanan DAHİL (kart durumu istemcide).
+  Geçersiz konum/yarıçap → 22023.
+- `search_bags`: `nearby_bags` üzerine kurulu; yalnızca rezerve edilebilenler
+  (`kalan_adet > 0`, şimdi < bitiş − 30 dk). Metin: HER kelime işletme adı,
+  açıklama veya kategori adında (Türkçe katlama I→ı, İ→i; joker yok).
+  Etiketler: hepsi. Eşitlikte mesafe. Bilinmeyen sıralama → 22023.
+- `business_rating` tek security definer parça: anon `reviews`'ı okuyamaz;
+  yalnızca toplu sonuç döner. Ortak temel görünümdür, fonksiyon değil:
+  `set search_path = ''` olan fonksiyonlar planlayıcıda açılmaz.
+- Performans notu: businesses'ta RLS olduğu için sızdırmaz olmayan PostGIS
+  operatörleri GIST indeks koşulu olamayabilir; plan bags(tarih)
+  indeksinden başlar. Veri büyüyünce EXPLAIN ile bakılmalı.
+
 İstemci modelleri: `Business` ve `BusinessMember` (`business/domain`), `Bag` (`bag/domain`;
 `businessId` ile işletmeye bağlı, liste/detay için işletme adı, kategori,
 adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip döndürür),
@@ -253,6 +288,9 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
 - Fonksiyonlar `set search_path = ''` ile ve nesne adları şemayla yazılır
   (`public.`, `extensions.`); security definer fonksiyonların `execute`
   yetkisi gerekmedikçe `anon`/`authenticated`'dan alınır.
+- plpgsql `RETURN QUERY`'de her sütun dönüş tipindeki karşılığına açıkça
+  cast edilir (`v.puan::numeric(3,2)`): eşleşme typmod dahil birebir
+  aranır ve fonksiyon/görünüm sonuçları typmod'u kaybeder.
 - Yakınlık sorguları PostGIS `ST_DWithin` ile, RPC fonksiyonu üzerinden.
 - Fiyatlar TRY, `numeric(10,2)`; arayüzde `intl` ile Türkçe format.
 - Arayüz dili Türkçe. Metinleri sonradan çeviriye uygun tut (ARB dosyaları).
@@ -308,7 +346,9 @@ Supabase iskeleti (yalnızca bağlantı): `supabase_flutter` ekli; `AppConfig`
 İlk şema migration'ı yazıldı (`supabase/migrations/*_init_schema.sql`: tablolar,
 enum'lar, kısıtlar, indeksler, iki trigger). RLS politikaları ve tablo/sütun
 yetkileri yazıldı (`*_rls_policies.sql`, kontrol: `supabase/tests/rls_check.sql`);
-RPC, görünüm ve örnek veri yok. Repository provider'ları hâlâ mock; auth ve
+Okuma RPC'leri ve görünümleri yazıldı (`*_read_rpcs.sql`, kontrol:
+`supabase/tests/read_rpcs_check.sql`). Yazma RPC'leri ve örnek veri yok.
+Repository provider'ları hâlâ mock; auth ve
 Supabase repository'si yok.
 
 Android derleme notu: `compileSdk` 37 kullanılıyor; `android/gradle.properties`
@@ -347,8 +387,8 @@ Bilinen eksikler:
   sırasını izliyor.
 - Supabase RPC'leri yok: `create_order`, `cancel_order`, `verify_pickup`,
   işletme başvurusu/onayı, işletmenin müşteri adını (en az veriyle) ve
-  komisyon/ücretsiz dönem/kazanç bilgisini alacağı RPC'ler; puan
-  görünümü/RPC'si.
+  komisyon/ücretsiz dönem/kazanç bilgisini alacağı RPC'ler. Okuma
+  RPC'leri/görünümleri var ama Dart tarafı henüz onları kullanmıyor.
 - İşletme tarafı:
   - Admin paneli yok; başvurular mock'ta 1 sn sonra otomatik onaylanır,
     reddetme akışı ve komisyon oranı belirleme yok (TODO(admin)).
@@ -379,8 +419,10 @@ Bilinen eksikler:
   Bildirim tercihleri push gönderimine bağlı değil (2. aşama).
 - "Kart ekle" ve ödeme yöntemi "Değiştir" işlevsiz ("Yakında"). KVKK ve
   kullanım koşulları metni taslak; yayın öncesi hukuki metin gerekli.
-- Arama istemcide süzülüyor; Supabase'de metin ve mesafe süzmesi RPC'ye
-  taşınmalı. Arama/filtre durumu yalnızca bellekte.
+- Arama istemcide süzülüyor; sunucu karşılığı `search_bags` hazır, Dart
+  tarafı bağlanmadı. Favoriler bugünkü paketleri `nearbyBagsProvider`'dan
+  aldığı için yarıçap dışındaki favorinin paketi görünmüyor (Supabase'de
+  `bag_listings` ile çözülecek). Arama/filtre durumu yalnızca bellekte.
 - Puan yalnızca bellekte (`Order.rating`); Supabase'de `reviews` tablosuna
   yazılacak. Yazılı yorum 2. aşamada.
 - Favoriler ve bildirim tercihleri yalnızca bellekte; uygulama kapanınca
@@ -402,7 +444,7 @@ Bilinen eksikler:
   cihazda doğrulanmadı.
 
 Sıradaki adım: Supabase'e geçiş (veritabanı, auth, mock repository'lerin gerçek
-uygulamalarla değiştirilmesi). Kapsam: şema ✓, RLS ✓, `create_order` ve
+uygulamalarla değiştirilmesi). Kapsam: şema ✓, RLS ✓, okuma RPC'leri ✓, `create_order` ve
 `verify_pickup` RPC'leri, gelmedi için zamanlanmış iş.
 
 ## Kod tarzı
