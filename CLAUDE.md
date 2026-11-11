@@ -160,7 +160,45 @@ iptal_isletme|gelmedi), `odeme_yontemi` (online|teslimde), `odeme_durumu`
 
 Silme: users/businesses silinince üyelik, favori, business_private, paket
 cascade; siparişi olan paket silinemez (restrict); sipariş silinince kod ve
-puan cascade. RLS her tabloda açık; politika henüz yok (istemci erişemez).
+puan cascade. RLS her tabloda açık; politikalar ve yetkiler
+`*_rls_policies.sql`'de (bkz. "Yetki özeti").
+
+### Yetki özeti
+Kaynak: `supabase/migrations/*_rls_policies.sql`; kontrol betiği
+`supabase/tests/rls_check.sql` (SQL Editor'de tek seferde çalışır, rollback ile
+biter, her kontrol için GEÇTİ/KALDI). O: okuma, Y: yazma, —: yok. "kendi" =
+`auth.uid()`'e ait satır; "işletme" = üyesi olduğu işletme.
+
+| Tablo | anon | Müşteri | Çalışan | Sahip |
+|---|---|---|---|---|
+| users | — | O/Y: kendi satırı, yalnızca `ad` | müşteri gibi | müşteri gibi |
+| businesses | O: onaylı (açık sütunlar) | O: onaylı | O: + kendi işletmesi (her durumda) | çalışan gibi; Y: ad, adres, konum, kategori |
+| business_private | — | — | — | O/Y: yetkili_ad, vergi_no, iban |
+| business_members | — | O: kendi üyelikleri | O: kendi üyeliği | O: işletmenin tüm üyeleri |
+| favorites | — | O/ekle/sil: kendi; Y: `bildirim`; yalnızca onaylı işletme | müşteri gibi | müşteri gibi |
+| bags | O: onaylı işletmelerin | O: onaylı işletmelerin | O: + işletmenin; ekle/Y/sil: işletmenin (ekleme yalnızca onaylıysa) | çalışan gibi |
+| orders | — | O: kendi | O: işletmenin paketlerinin | çalışan gibi |
+| order_pickup_codes | — | O: kendi siparişinin | — (ASLA) | — (ASLA) |
+| reviews | — | O: kendi; ekle: kendi `teslim_edildi` siparişine (order_id, puan) | O: işletmenin | çalışan gibi |
+
+- Tabloda yazmayan her şey (orders/kod/üyelik/işletme yazma, işletme
+  başvurusu) RPC ile olacak. Müşteri satırının (adının) işletmeye
+  gösterilmesi politikayla AÇILMAZ; en az veri döndüren RPC ile çözülecek.
+- Gizli sütunlar (hiçbir istemci rolü SELECT edemez): `businesses.commission_rate,
+  free_until, onay_zamani`, `orders.commission_rate, odeme_id`. Bu iki tabloda
+  istemci `select *` kullanamaz (permission denied); sütunlar açıkça yazılır.
+  İşletme paneli bunları RPC ile alacak.
+- Yazılamaz alanlar GRANT'le korunur (politikayla değil): `users.is_admin/
+  email/telefon`, işletmenin `durum`/komisyon alanları, `bags.kalan_adet/
+  business_id/tarih`, `reviews.yorum` (2. aşamada açılacak).
+- `bags.kalan_adet`: `set_bag_kalan_adet` trigger'ı insert'te `adet`e eşitler;
+  `adet` değişince satılanı korur, satılanın altına inmeye izin vermez.
+- Yardımcılar `private.is_business_member/_owner` (security definer; `private`
+  şeması API'de yayınlanmaz). Bunları kullanan her politika `to authenticated`;
+  anon'un değerlendirdiği politikalar private'a dokunmaz.
+- Yeni tablo ekleyen her migration: `revoke all ... from anon, authenticated`,
+  sonra yalnızca gereken (gerekirse sütun bazlı) GRANT'ler ve politikalar;
+  `rls_check.sql`'e kontrol eklenir.
 
 İstemci modelleri: `Business` ve `BusinessMember` (`business/domain`), `Bag` (`bag/domain`;
 `businessId` ile işletmeye bağlı, liste/detay için işletme adı, kategori,
@@ -268,8 +306,10 @@ Supabase iskeleti (yalnızca bağlantı): `supabase_flutter` ekli; `AppConfig`
 (örnek: `env/dev.example.json`; gerçek `env/*.json` git'e girmez). `core/supabase/`:
 `initSupabaseIfNeeded`, `supabaseClientProvider` (mock modda StateError), `dataSourceProvider`.
 İlk şema migration'ı yazıldı (`supabase/migrations/*_init_schema.sql`: tablolar,
-enum'lar, kısıtlar, indeksler, iki trigger; RLS açık ama politika ve RPC yok).
-Repository provider'ları hâlâ mock; auth ve Supabase repository'si yok.
+enum'lar, kısıtlar, indeksler, iki trigger). RLS politikaları ve tablo/sütun
+yetkileri yazıldı (`*_rls_policies.sql`, kontrol: `supabase/tests/rls_check.sql`);
+RPC, görünüm ve örnek veri yok. Repository provider'ları hâlâ mock; auth ve
+Supabase repository'si yok.
 
 Android derleme notu: `compileSdk` 37 kullanılıyor; `android/gradle.properties`
 içinde `-Xmx4G` (Gradle JVM belleği) ayarlı. Bu ikisini düşürme.
@@ -305,6 +345,10 @@ Bilinen eksikler:
   ödemede akış sunucuya taşınacak (paket ayır → iyzico/PayTR → webhook ile
   kesinleştir); şimdilik istemci "öde → sipariş oluştur → hata olursa iade"
   sırasını izliyor.
+- Supabase RPC'leri yok: `create_order`, `cancel_order`, `verify_pickup`,
+  işletme başvurusu/onayı, işletmenin müşteri adını (en az veriyle) ve
+  komisyon/ücretsiz dönem/kazanç bilgisini alacağı RPC'ler; puan
+  görünümü/RPC'si.
 - İşletme tarafı:
   - Admin paneli yok; başvurular mock'ta 1 sn sonra otomatik onaylanır,
     reddetme akışı ve komisyon oranı belirleme yok (TODO(admin)).
@@ -358,7 +402,7 @@ Bilinen eksikler:
   cihazda doğrulanmadı.
 
 Sıradaki adım: Supabase'e geçiş (veritabanı, auth, mock repository'lerin gerçek
-uygulamalarla değiştirilmesi). Kapsam: şema, RLS, `create_order` ve
+uygulamalarla değiştirilmesi). Kapsam: şema ✓, RLS ✓, `create_order` ve
 `verify_pickup` RPC'leri, gelmedi için zamanlanmış iş.
 
 ## Kod tarzı
