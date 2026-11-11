@@ -1,0 +1,5 @@
+{
+  "DATA_SOURCE": "mock",
+  "SUPABASE_URL": "https://ornek-proje.supabase.co",
+  "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_ornek_anahtar"
+}

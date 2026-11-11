@@ -217,6 +217,13 @@ Tamamlananlar (hepsi mock veriyle çalışır; ayrıntı için ilgili feature'ı
 - Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (217 test;
   tüm paket ~40-75 sn).
 
+Supabase iskeleti (yalnızca bağlantı): `supabase_flutter` ekli; `AppConfig`
+(`core/config`) `DATA_SOURCE` (mock|supabase, varsayılan mock), `SUPABASE_URL`,
+`SUPABASE_PUBLISHABLE_KEY` değerlerini `--dart-define-from-file=env/dev.json` ile okur
+(örnek: `env/dev.example.json`; gerçek `env/*.json` git'e girmez). `core/supabase/`:
+`initSupabaseIfNeeded`, `supabaseClientProvider` (mock modda StateError), `dataSourceProvider`.
+Repository provider'ları hâlâ mock; tablo/auth/Supabase repository'si yok.
+
 Android derleme notu: `compileSdk` 37 kullanılıyor; `android/gradle.properties`
 içinde `-Xmx4G` (Gradle JVM belleği) ayarlı. Bu ikisini düşürme.
 

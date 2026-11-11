@@ -50,3 +50,6 @@ app.*.map.json
 # Android derleme çıktıları
 android/build/
 android/.gradle/
+# Ortam yapılandırması (gerçek anahtarlar); örnek dosya hariç
+env/*.json
+!env/*.example.json
