@@ -1,14 +1,15 @@
-import 'dart:convert';
-
 import '../../bag/domain/bag.dart';
 import '../../bag/domain/bag_category.dart';
 import 'order_status.dart';
+import 'pickup_qr.dart';
 
 /// Kullanıcının ödemesini yaptığı paket siparişi.
 class Order {
   const Order({
     required this.id,
     required this.bagId,
+    required this.customerId,
+    required this.customerName,
     required this.businessId,
     required this.businessName,
     required this.category,
@@ -27,6 +28,7 @@ class Order {
     required this.createdAt,
     this.paymentId,
     this.rating,
+    this.pickedUpAt,
   });
 
   /// Bir kullanıcı aynı işletmenin aynı günkü paketlerinden en fazla bu kadar
@@ -35,6 +37,11 @@ class Order {
 
   final String id;
   final String bagId;
+
+  /// Siparişi veren müşteri (`orders.user_id`) ve adı. İşletme panelinde
+  /// "Deniz K." biçiminde gösterilir.
+  final String customerId;
+  final String customerName;
   final String businessId;
   final String businessName;
 
@@ -67,6 +74,10 @@ class Order {
   /// Supabase'de `reviews.puan` sütunundan gelir.
   final int? rating;
 
+  /// İşletmenin teslimi doğruladığı an (`orders.teslim_zamani`); teslim
+  /// edilmediyse `null`.
+  final DateTime? pickedUpAt;
+
   static const minRating = 1;
   static const maxRating = 5;
 
@@ -86,29 +97,34 @@ class Order {
   /// Kurtarılan değer: indirimsiz toplam − ödenen.
   double get savings => originalTotal - totalPrice;
 
-  /// QR kodun içeriği; işletme okutunca sipariş ve kod birlikte doğrulanır.
-  String get qrPayload => jsonEncode({'orderId': id, 'pickupCode': pickupCode});
+  /// QR kodun içeriği (`gidaapp:order:<id>:<kod>`, bkz. [PickupQr]);
+  /// işletme okutunca sipariş ve kod birlikte doğrulanır.
+  String get qrPayload => PickupQr.encode(id, pickupCode);
 
-  Order copyWith({OrderStatus? status, int? rating}) => Order(
-    id: id,
-    bagId: bagId,
-    businessId: businessId,
-    businessName: businessName,
-    category: category,
-    address: address,
-    latitude: latitude,
-    longitude: longitude,
-    pickupStart: pickupStart,
-    pickupEnd: pickupEnd,
-    quantity: quantity,
-    unitPrice: unitPrice,
-    totalPrice: totalPrice,
-    originalTotal: originalTotal,
-    commissionRate: commissionRate,
-    status: status ?? this.status,
-    pickupCode: pickupCode,
-    createdAt: createdAt,
-    paymentId: paymentId,
-    rating: rating ?? this.rating,
-  );
+  Order copyWith({OrderStatus? status, int? rating, DateTime? pickedUpAt}) =>
+      Order(
+        id: id,
+        bagId: bagId,
+        customerId: customerId,
+        customerName: customerName,
+        businessId: businessId,
+        businessName: businessName,
+        category: category,
+        address: address,
+        latitude: latitude,
+        longitude: longitude,
+        pickupStart: pickupStart,
+        pickupEnd: pickupEnd,
+        quantity: quantity,
+        unitPrice: unitPrice,
+        totalPrice: totalPrice,
+        originalTotal: originalTotal,
+        commissionRate: commissionRate,
+        status: status ?? this.status,
+        pickupCode: pickupCode,
+        createdAt: createdAt,
+        paymentId: paymentId,
+        rating: rating ?? this.rating,
+        pickedUpAt: pickedUpAt ?? this.pickedUpAt,
+      );
 }

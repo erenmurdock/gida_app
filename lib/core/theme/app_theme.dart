@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
 
 abstract final class AppTheme {
   static const double radius = 12;
+
+  /// pubspec.yaml'daki gömülü font ailesi.
+  static const fontFamily = 'Nunito';
 
   static ThemeData get light {
     // fromSeed yardımcı tonları üretir; ana renkler birebir korunur.
@@ -25,8 +27,13 @@ abstract final class AppTheme {
           surfaceTint: AppColors.transparent,
         );
 
-    final base = ThemeData(useMaterial3: true, colorScheme: colorScheme);
-    final textTheme = GoogleFonts.nunitoTextTheme(base.textTheme).apply(
+    // Nunito pubspec'te gömülü (assets/fonts); ağdan indirilmez.
+    final base = ThemeData(
+      useMaterial3: true,
+      colorScheme: colorScheme,
+      fontFamily: fontFamily,
+    );
+    final textTheme = base.textTheme.apply(
       bodyColor: AppColors.textPrimary,
       displayColor: AppColors.textPrimary,
     );

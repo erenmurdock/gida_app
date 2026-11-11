@@ -14,7 +14,6 @@ class ActiveOrderTile extends StatelessWidget {
     required this.order,
     required this.now,
     required this.onOpen,
-    this.onLongPress,
   });
 
   final Order order;
@@ -22,7 +21,6 @@ class ActiveOrderTile extends StatelessWidget {
 
   /// Karta veya "QR'ı göster"e dokununca.
   final VoidCallback onOpen;
-  final VoidCallback? onLongPress;
 
   static const _radius = BorderRadius.all(Radius.circular(12));
 
@@ -42,7 +40,6 @@ class ActiveOrderTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onOpen,
-        onLongPress: onLongPress,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

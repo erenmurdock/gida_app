@@ -2,11 +2,23 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 
-/// Açık mercan "İşletme sahibi misin?" kartı (işletme moduna giriş).
+/// Açık mercan işletme kartı: ikon, başlık, alt yazı ve (dokunulabiliyorsa)
+/// ok. "İşletme sahibi misin?", "İşletme moduna geç", "Başvurun inceleniyor".
 class BusinessOwnerCard extends StatelessWidget {
-  const BusinessOwnerCard({super.key, required this.onTap});
+  const BusinessOwnerCard({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.icon = Icons.storefront_outlined,
+  });
 
-  final VoidCallback onTap;
+  final String title;
+  final String subtitle;
+  final IconData icon;
+
+  /// `null` ise kart dokunulmaz ve ok gösterilmez.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -28,11 +40,7 @@ class BusinessOwnerCard extends StatelessWidget {
                   color: AppColors.surface,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(
-                  Icons.storefront_outlined,
-                  size: 22,
-                  color: AppColors.danger,
-                ),
+                child: Icon(icon, size: 22, color: AppColors.danger),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -40,14 +48,14 @@ class BusinessOwnerCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'İşletme sahibi misin?',
+                      title,
                       style: textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Artan ürünlerini sat, israfı azalt',
+                      subtitle,
                       style: textTheme.bodyMedium?.copyWith(
                         color: AppColors.textSecondary,
                       ),
@@ -55,10 +63,15 @@ class BusinessOwnerCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(
+              SizedBox(
                 width: 44,
                 height: 44,
-                child: Icon(Icons.chevron_right, color: AppColors.textPrimary),
+                child: onTap == null
+                    ? null
+                    : const Icon(
+                        Icons.chevron_right,
+                        color: AppColors.textPrimary,
+                      ),
               ),
             ],
           ),

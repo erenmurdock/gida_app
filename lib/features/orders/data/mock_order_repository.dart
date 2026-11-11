@@ -1,10 +1,13 @@
 import 'dart:math';
 
 import '../../bag/data/mock_bag_repository.dart';
+import '../../../core/utils/turkey_time.dart';
 import '../../bag/domain/bag_category.dart';
 import '../domain/order.dart';
 import '../domain/order_exception.dart';
 import '../domain/order_status.dart';
+import '../domain/pickup_exception.dart';
+import '../domain/pickup_qr.dart';
 import 'order_repository.dart';
 
 /// Backend hazır olana kadar siparişleri bellekte tutan veri kaynağı.
@@ -19,26 +22,49 @@ import 'order_repository.dart';
 ///
 /// Mock'ta bekleme ([delay]) en başta yapılır; sonrasındaki kontrol ve
 /// güncellemeler senkron olduğu için araya başka bir sipariş giremez.
+///
+/// Tüm müşterilerin siparişleri burada durur; [OrderRepository] metodları
+/// yalnızca oturumdaki kullanıcının ([userId]) siparişlerini görür (RLS
+/// karşılığı). İşletme paneli [ordersOfBusiness] ile okur.
+///
+/// "Gelmedi": teslim bitişi geçmiş ve hâlâ `odendi` olan siparişler her
+/// okumada `gelmedi` olarak döner ([_resolve]). GERÇEK SİSTEMDE bunu
+/// zamanlanmış bir iş (pg_cron / Edge Function) yapar:
+/// `UPDATE orders SET durum = 'gelmedi' WHERE durum = 'odendi' AND
+/// teslim_bitis < now()`.
 class MockOrderRepository implements OrderRepository {
   MockOrderRepository({
     required this._bags,
     this.delay = const Duration(milliseconds: 300),
     this.commissionRate = 0,
+    this.commissionRateOf,
+    this.userId = 'user-1',
+    this.customerName = 'Deniz Kaya',
     bool seedHistory = true,
     DateTime Function()? clock,
     Random? random,
-  }) : _clock = clock ?? DateTime.now,
+  }) : _clock = clock ?? turkeyNow,
        _random = random ?? Random.secure() {
-    if (seedHistory) _orders.addAll(_seedHistory());
+    if (seedHistory) {
+      _orders
+        ..addAll(_seedHistory())
+        ..addAll(_seedBusinessOrders());
+    }
   }
 
   final MockBagRepository _bags;
   final Duration delay;
 
-  /// İşletmenin güncel komisyon oranı. Mock işletmeler ücretsiz dönemde
-  /// (`free_until`) sayılır; gerçekte RPC `businesses.commission_rate`'i
-  /// siparişe kopyalar.
+  /// Komisyon oranı ([commissionRateOf] verilmezse). Gerçekte RPC
+  /// işletmenin o anki oranını (ücretsiz dönemde 0) siparişe kopyalar.
   final double commissionRate;
+
+  /// İşletmenin o anki komisyon oranı (`Business.effectiveCommissionRate`).
+  final double Function(String businessId)? commissionRateOf;
+
+  /// Oturumdaki müşteri (mock kullanıcı) ve adı.
+  final String userId;
+  final String customerName;
   final DateTime Function() _clock;
   final Random _random;
 
@@ -62,7 +88,7 @@ class MockOrderRepository implements OrderRepository {
     if (bag.isSoldOut) throw const SoldOutException(remaining: 0);
     if (!bag.isReservationOpen(now)) throw const ReservationClosedException();
 
-    final alreadyOrdered = _orders
+    final alreadyOrdered = _mine
         .where(
           (order) =>
               order.businessId == bag.businessId &&
@@ -81,6 +107,8 @@ class MockOrderRepository implements OrderRepository {
     final order = Order(
       id: 'order-${_nextId++}',
       bagId: bag.id,
+      customerId: userId,
+      customerName: customerName,
       businessId: bag.businessId,
       businessName: bag.businessName,
       category: bag.category,
@@ -93,7 +121,7 @@ class MockOrderRepository implements OrderRepository {
       unitPrice: bag.price,
       totalPrice: bag.price * quantity,
       originalTotal: bag.originalPrice * quantity,
-      commissionRate: commissionRate,
+      commissionRate: _rateOf(bag.businessId),
       status: OrderStatus.odendi,
       pickupCode: _newPickupCode(),
       createdAt: now,
@@ -112,14 +140,14 @@ class MockOrderRepository implements OrderRepository {
   @override
   Future<List<Order>> getActiveOrders() async {
     await Future<void>.delayed(delay);
-    return _orders.where(_isPending).toList()
+    return _mine.where(_isPending).toList()
       ..sort((a, b) => a.pickupStart.compareTo(b.pickupStart));
   }
 
   @override
   Future<List<Order>> getPastOrders() async {
     await Future<void>.delayed(delay);
-    return _orders.where((order) => !_isPending(order)).toList()
+    return _mine.where((order) => !_isPending(order)).toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
@@ -135,7 +163,7 @@ class MockOrderRepository implements OrderRepository {
     }
 
     final cancelled = order.copyWith(status: OrderStatus.iptalMusteri);
-    _replace(order, cancelled);
+    _replace(cancelled);
     _bags.release(order.bagId, order.quantity);
     return cancelled;
   }
@@ -155,40 +183,143 @@ class MockOrderRepository implements OrderRepository {
     if (order.rating != null) throw const AlreadyRatedException();
 
     final rated = order.copyWith(rating: rating);
-    _replace(order, rated);
+    _replace(rated);
     return rated;
   }
 
-  /// TODO(isletme-modu): Geçici. İşletme QR okuyup teslimi doğrulayana kadar
-  /// teslim almayı taklit eder; yalnızca debug modunda çağrılır.
-  Future<Order> debugMarkPickedUp(String orderId) async {
+  /// Bkz. [OrderRepository.verifyPickup]. Mock tüm müşterilerin
+  /// siparişlerinde arar; üyelik kontrolü yok (Supabase'de RPC yapar).
+  /// Bekleme en başta; sonrası senkron, aynı sipariş iki kez teslim edilemez.
+  @override
+  Future<Order> verifyPickup(
+    String businessId,
+    PickupInput input, {
+    bool allowEarly = false,
+  }) async {
     await Future<void>.delayed(delay);
-    final order = _find(orderId);
-    if (order == null) throw const OrderNotFoundException();
-    if (!order.isActive) throw const OrderNotActiveException();
-    final pickedUp = order.copyWith(status: OrderStatus.teslimEdildi);
-    _replace(order, pickedUp);
-    return pickedUp;
+
+    final order = _findForPickup(businessId, input);
+    if (order == null) throw const PickupCodeNotFoundException();
+    if (order.businessId != businessId) {
+      throw const PickupWrongBusinessException();
+    }
+    final now = _clock();
+    if (!_isSameDay(order.pickupStart, now)) {
+      throw const PickupNotTodayException();
+    }
+    switch (order.status) {
+      case OrderStatus.iptalMusteri || OrderStatus.iptalIsletme:
+        throw const PickupCancelledException();
+      case OrderStatus.teslimEdildi:
+        throw AlreadyPickedUpException(pickedUpAt: order.pickedUpAt);
+      case OrderStatus.gelmedi:
+        throw PickupExpiredException(pickupEnd: order.pickupEnd);
+      case OrderStatus.odendi:
+        break;
+    }
+    if (!allowEarly && now.isBefore(order.pickupStart)) {
+      throw PickupTooEarlyException(order: order);
+    }
+
+    final delivered = order.copyWith(
+      status: OrderStatus.teslimEdildi,
+      pickedUpAt: now,
+    );
+    _replace(delivered);
+    return delivered;
   }
 
-  void _replace(Order old, Order updated) =>
-      _orders[_orders.indexOf(old)] = updated;
+  /// QR: id + kod eşleşmeli. Elle kod: önce bu işletmenin bugünkü
+  /// siparişleri (bekleyenler önce), yoksa herhangi bir sipariş (başka
+  /// işletmeye ait olduğunu söyleyebilmek için).
+  Order? _findForPickup(String businessId, PickupInput input) {
+    final all = _orders.map(_resolve).toList();
+    switch (input) {
+      case QrPickupInput(:final payload):
+        final parsed = PickupQr.parse(payload);
+        if (parsed == null) return null;
+        for (final order in all) {
+          if (order.id == parsed.orderId &&
+              order.pickupCode == parsed.pickupCode) {
+            return order;
+          }
+        }
+        return null;
+      case CodePickupInput(:final code):
+        if (!PickupQr.isPickupCode(code)) return null;
+        final matches = all.where((order) => order.pickupCode == code).toList()
+          ..sort(
+            (a, b) => _pickupRank(
+              a,
+              businessId,
+            ).compareTo(_pickupRank(b, businessId)),
+          );
+        return matches.isEmpty ? null : matches.first;
+    }
+  }
 
+  int _pickupRank(Order order, String businessId) {
+    final today = _isSameDay(order.pickupStart, _clock());
+    if (order.businessId == businessId && today && order.isActive) return 0;
+    if (order.businessId == businessId && today) return 1;
+    if (order.businessId == businessId) return 2;
+    return 3;
+  }
+
+  void _replace(Order updated) =>
+      _orders[_orders.indexWhere((order) => order.id == updated.id)] = updated;
+
+  double _rateOf(String businessId) =>
+      commissionRateOf?.call(businessId) ?? commissionRate;
+
+  /// Oturumdaki kullanıcının siparişleri ("gelmedi" hesaplanmış).
+  Iterable<Order> get _mine =>
+      _orders.where((order) => order.customerId == userId).map(_resolve);
+
+  /// Teslim bitişi geçmiş ve hâlâ ödenmiş görünen sipariş "gelmedi"dir.
+  Order _resolve(Order order) =>
+      order.status == OrderStatus.odendi && !_clock().isBefore(order.pickupEnd)
+      ? order.copyWith(status: OrderStatus.gelmedi)
+      : order;
+
+  /// İşletmenin tüm müşterilerden gelen siparişleri, beklemeden (işletme
+  /// paneli; Supabase'de RLS ile yalnızca işletme üyeleri okur).
+  List<Order> ordersOfBusiness(String businessId) => [
+    for (final order in _orders)
+      if (order.businessId == businessId) _resolve(order),
+  ];
+
+  /// Kullanıcının kendi siparişi (başkasınınki bulunmaz).
   Order? _find(String id) {
-    for (final order in _orders) {
+    for (final order in _mine) {
       if (order.id == id) return order;
     }
     return null;
   }
 
-  /// Ödenmiş ve teslim penceresi henüz kapanmamış. (Gerçek sistemde süresi
-  /// geçen siparişleri zamanlanmış bir iş `gelmedi` yapar.)
-  bool _isPending(Order order) =>
-      order.isActive && _clock().isBefore(order.pickupEnd);
+  /// Ödenmiş ve teslim penceresi henüz kapanmamış ([_mine] "gelmedi"yi
+  /// zaten hesaplamıştır).
+  bool _isPending(Order order) => order.isActive;
 
-  /// 000000–999999 arası, başta sıfır olabilir. Gerçekte RPC üretir.
-  String _newPickupCode() =>
-      _random.nextInt(1000000).toString().padLeft(6, '0');
+  /// 000000–999999 arası, başta sıfır olabilir; bekleyen siparişler
+  /// arasında benzersiz (elle girilen kod tek siparişe denk gelsin).
+  /// Gerçekte RPC üretir.
+  String _newPickupCode() {
+    while (true) {
+      final code = _random.nextInt(1000000).toString().padLeft(6, '0');
+      final taken = _orders.any(
+        (order) => order.pickupCode == code && _resolve(order).isActive,
+      );
+      if (!taken) return code;
+    }
+  }
+
+  /// Örnek teslim zamanı: teslim başlangıcından 10 dk sonra; bu henüz
+  /// gelmediyse (bugünkü örnek, saat erken) şimdiden 10 dk önce.
+  static DateTime _seedPickupTime(DateTime start, DateTime now) {
+    final time = start.add(const Duration(minutes: 10));
+    return time.isAfter(now) ? now.subtract(const Duration(minutes: 10)) : time;
+  }
 
   static bool _isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
@@ -214,6 +345,8 @@ class MockOrderRepository implements OrderRepository {
       return Order(
         id: 'order-past-$n',
         bagId: 'bag-past-$n',
+        customerId: userId,
+        customerName: customerName,
         businessId: businessId,
         businessName: businessName,
         category: category,
@@ -226,12 +359,15 @@ class MockOrderRepository implements OrderRepository {
         unitPrice: unitPrice,
         totalPrice: unitPrice * quantity,
         originalTotal: unitPrice * 3 * quantity,
-        commissionRate: commissionRate,
+        commissionRate: _rateOf(businessId),
         status: status,
         pickupCode: '${n}0${n}2${n}3',
         createdAt: start.subtract(const Duration(hours: 3)),
         paymentId: 'mock-pay-past-$n',
         rating: rating,
+        pickedUpAt: status == OrderStatus.teslimEdildi
+            ? start.add(const Duration(minutes: 10))
+            : null,
       );
     }
 
@@ -292,6 +428,88 @@ class MockOrderRepository implements OrderRepository {
         quantity: 1,
         unitPrice: 40,
         status: OrderStatus.gelmedi,
+      ),
+    ];
+  }
+
+  /// Başka müşterilerin "Moda Fırını" siparişleri (işletme paneli için):
+  /// bugün `bag-1`'den 2 adet (biri bekliyor, biri teslim edildi; `bag-1`'in
+  /// satılan 2 adedi bunlardır) ve bu ayın önceki günlerinden teslim edilenler.
+  List<Order> _seedBusinessOrders() {
+    final now = _clock();
+    final bag = _bags.currentBag('bag-1');
+    if (bag == null) return const [];
+
+    Order other({
+      required int n,
+      required String name,
+      required int daysAgo,
+      required int quantity,
+      required OrderStatus status,
+      required String code,
+    }) {
+      final shift = Duration(days: daysAgo);
+      return Order(
+        id: 'order-biz1-$n',
+        bagId: daysAgo == 0 ? bag.id : 'bag-biz1-past-$n',
+        customerId: 'customer-$n',
+        customerName: name,
+        businessId: bag.businessId,
+        businessName: bag.businessName,
+        category: bag.category,
+        address: bag.address,
+        latitude: bag.latitude,
+        longitude: bag.longitude,
+        pickupStart: bag.pickupStart.subtract(shift),
+        pickupEnd: bag.pickupEnd.subtract(shift),
+        quantity: quantity,
+        unitPrice: bag.price,
+        totalPrice: bag.price * quantity,
+        originalTotal: bag.originalPrice * quantity,
+        commissionRate: _rateOf(bag.businessId),
+        status: status,
+        pickupCode: code,
+        createdAt: now.subtract(shift).subtract(const Duration(hours: 2)),
+        paymentId: 'mock-pay-biz1-$n',
+        pickedUpAt: status == OrderStatus.teslimEdildi
+            ? _seedPickupTime(bag.pickupStart.subtract(shift), now)
+            : null,
+      );
+    }
+
+    return [
+      other(
+        n: 1,
+        name: 'Mert Aksoy',
+        daysAgo: 0,
+        quantity: 1,
+        status: OrderStatus.odendi,
+        code: '418207',
+      ),
+      other(
+        n: 2,
+        name: 'Selin Yıldız',
+        daysAgo: 0,
+        quantity: 1,
+        status: OrderStatus.teslimEdildi,
+        code: '552318',
+      ),
+      // Ay başına denk gelirse geçen aya düşer; kazanç yalnızca bu ayı sayar.
+      other(
+        n: 3,
+        name: 'Ayşe Tan',
+        daysAgo: 2,
+        quantity: 2,
+        status: OrderStatus.teslimEdildi,
+        code: '730114',
+      ),
+      other(
+        n: 4,
+        name: 'Can Öz',
+        daysAgo: 5,
+        quantity: 1,
+        status: OrderStatus.teslimEdildi,
+        code: '264950',
       ),
     ];
   }

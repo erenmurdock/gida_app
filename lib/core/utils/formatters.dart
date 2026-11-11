@@ -1,6 +1,8 @@
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 
+import 'turkey_time.dart';
+
 /// Arayüzde gösterilen sayı ve saat biçimleri (Türkçe).
 abstract final class Formatters {
   static const _locale = 'tr_TR';
@@ -35,13 +37,16 @@ abstract final class Formatters {
   /// Filtre sınırı: 2 → "2 km", 0.5 → "0,5 km".
   static String distanceLimit(double km) => '${_compact.format(km)} km';
 
+  /// "19:00".
+  static String time(DateTime time) => _time.format(time);
+
   /// "19:00–20:00".
   static String timeRange(DateTime start, DateTime end) =>
       '${_time.format(start)}–${_time.format(end)}';
 
   /// Bugünse "Bugün 19:00–20:00", değilse yalnızca saat aralığı.
   static String pickupWindow(DateTime start, DateTime end, {DateTime? now}) {
-    final today = now ?? DateTime.now();
+    final today = now ?? turkeyNow();
     final isToday =
         start.year == today.year &&
         start.month == today.month &&
@@ -126,6 +131,27 @@ abstract final class Formatters {
   static String timeWithDative(DateTime time) {
     final spoken = time.minute == 0 ? time.hour : time.minute;
     return "${_time.format(time)}'${_dativeSuffix(spoken)}";
+  }
+
+  /// Saate Türkçe bulunma hâli eki ekler: "19:30'da", "20:00'de",
+  /// "18:40'ta".
+  static String timeWithLocative(DateTime time) {
+    final spoken = time.minute == 0 ? time.hour : time.minute;
+    return "${_time.format(time)}'${_locativeSuffix(spoken)}";
+  }
+
+  /// Sayının okunuşunun son kelimesine göre bulunma eki (0–59 arası).
+  static String _locativeSuffix(int n) {
+    if (n == 0) return 'da'; // sıfır
+    final unit = n % 10;
+    if (unit != 0) {
+      // bir, iki, üç, dört, beş, altı, yedi, sekiz, dokuz
+      const units = ['', 'de', 'de', 'te', 'te', 'te', 'da', 'de', 'de', 'da'];
+      return units[unit];
+    }
+    // on, yirmi, otuz, kırk, elli
+    const tens = ['', 'da', 'de', 'da', 'ta', 'de'];
+    return tens[n ~/ 10];
   }
 
   /// Sayının okunuşunun son kelimesine göre ek (0–59 arası).

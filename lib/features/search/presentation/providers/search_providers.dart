@@ -66,6 +66,3 @@ final searchPreviewProvider = Provider.autoDispose
 final searchResultsProvider = Provider<AsyncValue<List<Bag>>>(
   (ref) => ref.watch(searchPreviewProvider(ref.watch(searchFiltersProvider))),
 );
-
-/// Harita karolarını göster. Testlerde ağ isteği olmasın diye kapatılır.
-final mapTilesEnabledProvider = Provider<bool>((ref) => true);

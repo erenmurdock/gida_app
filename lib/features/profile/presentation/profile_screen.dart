@@ -9,7 +9,7 @@ import '../../../core/widgets/error_retry.dart';
 import '../../orders/presentation/providers/order_providers.dart';
 import 'providers/location_preference_providers.dart';
 import 'providers/user_providers.dart';
-import 'widgets/business_owner_card.dart';
+import 'widgets/business_entry_card.dart';
 import 'widgets/danger_text_button.dart';
 import 'widgets/impact_summary_row.dart';
 import 'widgets/profile_header.dart';
@@ -87,7 +87,7 @@ class _ProfileBody extends ConsumerWidget {
         const SizedBox(height: 18),
         const ImpactSummaryRow(),
         const SizedBox(height: 14),
-        BusinessOwnerCard(onTap: () => context.push(AppRoutes.businessMode)),
+        const BusinessEntryCard(),
         const SizedBox(height: 22),
         SettingsGroup(
           title: 'Hesap',

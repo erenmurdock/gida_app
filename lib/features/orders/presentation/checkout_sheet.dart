@@ -84,7 +84,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final now = ref.watch(clockProvider)();
+    final now = ref.watch(minuteClockProvider);
     final method = ref.watch(paymentServiceProvider).savedMethod;
 
     return PopScope(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/form_decoration.dart';
 import '../../domain/app_user.dart';
 import '../../domain/profile_validators.dart';
 
@@ -51,18 +52,6 @@ class _PersonalInfoFormState extends State<PersonalInfoForm> {
     }
   }
 
-  InputDecoration _decoration(String label, {String? hint}) => InputDecoration(
-    labelText: label,
-    hintText: hint,
-    filled: true,
-    fillColor: AppColors.surface,
-    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(color: AppColors.divider.withValues(alpha: 0.4)),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     return Form(
@@ -72,7 +61,7 @@ class _PersonalInfoFormState extends State<PersonalInfoForm> {
         children: [
           TextFormField(
             controller: _name,
-            decoration: _decoration('Ad soyad'),
+            decoration: filledInputDecoration(label: 'Ad soyad'),
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.name],
@@ -81,7 +70,10 @@ class _PersonalInfoFormState extends State<PersonalInfoForm> {
           const SizedBox(height: 14),
           TextFormField(
             controller: _phone,
-            decoration: _decoration('Telefon', hint: '05xx xxx xx xx'),
+            decoration: filledInputDecoration(
+              label: 'Telefon',
+              hint: '05xx xxx xx xx',
+            ),
             keyboardType: TextInputType.phone,
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.telephoneNumber],
@@ -93,7 +85,7 @@ class _PersonalInfoFormState extends State<PersonalInfoForm> {
           const SizedBox(height: 14),
           TextFormField(
             controller: _email,
-            decoration: _decoration('E-posta'),
+            decoration: filledInputDecoration(label: 'E-posta'),
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.done,
             autofillHints: const [AutofillHints.email],

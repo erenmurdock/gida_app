@@ -140,7 +140,7 @@ class _OrderConfirmationViewState
 
   @override
   Widget build(BuildContext context) {
-    final now = ref.watch(clockProvider)();
+    final now = ref.watch(minuteClockProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

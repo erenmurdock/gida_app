@@ -50,7 +50,7 @@ class BagDetailScreen extends ConsumerWidget {
             ? const BagNotFound()
             : _BagDetailView(
                 bag: bag,
-                now: ref.watch(clockProvider)(),
+                now: ref.watch(minuteClockProvider),
                 distanceKm: ref.watch(distanceKmProvider(bag.location)),
               ),
       ),

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import 'dashed_border.dart';
+import '../../../../core/widgets/dashed_border.dart';
 
 /// Kesik çizgili kutu: "Bugün paket yok" ve bildirim anahtarı.
 class NoBagNotifyBox extends StatelessWidget {

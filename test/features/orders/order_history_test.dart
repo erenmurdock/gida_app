@@ -159,15 +159,6 @@ void main() {
     });
   });
 
-  test('debug teslim siparişi geçmişe taşır', () async {
-    final order = await orders.createOrder('bag-1', 1);
-    final pickedUp = await orders.debugMarkPickedUp(order.id);
-
-    expect(pickedUp.status, OrderStatus.teslimEdildi);
-    expect(await orders.getActiveOrders(), isEmpty);
-    expect((await orders.getPastOrders()).first.id, order.id);
-  });
-
   group('satır metinleri', () {
     test('geçmiş satırı ayrıntısı', () async {
       final past = {for (final o in await orders.getPastOrders()) o.id: o};

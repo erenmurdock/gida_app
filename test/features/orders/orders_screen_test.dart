@@ -90,9 +90,7 @@ void main() {
     expect(find.textContaining('kurtardın'), findsNothing);
   });
 
-  testWidgets('aktif kart: geri sayım, kod, QR sayfası, debug teslim', (
-    tester,
-  ) async {
+  testWidgets('aktif kart: geri sayım, kod, QR sayfası', (tester) async {
     _setUpData();
     final order = (await tester.runAsync(
       () => _orders.createOrder('bag-1', 2),
@@ -135,16 +133,15 @@ void main() {
     await tester.tap(find.byTooltip('Kapat'));
     await _load(tester);
 
-    // Debug: uzun basınca teslim alındı.
+    // Müşteri teslimi kendisi işaretleyemez (debug uzun basış kaldırıldı);
+    // teslim yalnızca işletmenin QR/kod doğrulamasıyla olur.
+    // Uzun basış sıradan dokunma gibi sipariş sayfasını açar.
     await tester.longPress(find.text('Moda Fırını'));
     await _load(tester);
-    expect(find.text('Aktif (0)'), findsOneWidget);
-    expect(find.text('Henüz aktif siparişin yok'), findsOneWidget);
-
-    await tester.tap(find.text('Geçmiş'));
+    expect(find.text('Paketin ayrıldı!'), findsOneWidget);
+    await tester.tap(find.byTooltip('Kapat'));
     await _load(tester);
-    expect(find.text('Bugüne kadar 6 paket kurtardın'), findsOneWidget);
-    expect(find.text('Paketi nasıl buldun?'), findsNWidgets(2));
+    expect(find.text('Aktif (1)'), findsOneWidget);
   });
 
   testWidgets('geçmiş: özet, durumlar ve puanlama', (tester) async {

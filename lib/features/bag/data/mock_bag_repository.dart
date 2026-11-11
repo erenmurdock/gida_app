@@ -1,4 +1,6 @@
 import '../../business/data/mock_businesses.dart';
+import '../../business/domain/business.dart';
+import '../../../core/utils/turkey_time.dart';
 import '../domain/bag.dart';
 import 'bag_repository.dart';
 
@@ -7,18 +9,34 @@ import 'bag_repository.dart';
 /// Kalan adetler bellekte tutulur; `MockOrderRepository` sipariş ve iptalde
 /// [tryReserve] / [release] ile günceller. Supabase'de bu iş istemciden değil,
 /// sipariş RPC'si içinde atomik `UPDATE bags SET kalan_adet = ...` ile yapılır.
+///
+/// İşletme tarafı (`MockBusinessBagRepository`) aynı nesneye [putBag] ile
+/// yazar; böylece işletmenin açtığı paket Keşfet'te hemen görünür.
 class MockBagRepository implements BagRepository {
   MockBagRepository({
     this.delay = const Duration(milliseconds: 300),
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+    this._businessLookup,
+  }) : _clock = clock ?? turkeyNow;
 
   final Duration delay;
 
   final DateTime Function() _clock;
 
+  /// İşletme bilgisi kaynağı (`MockBusinessRepository.currentBusiness`);
+  /// verilmezse sabit [mockBusinesses] kullanılır.
+  final Business? Function(String businessId)? _businessLookup;
+
   /// Sipariş/iptal sonrası değişmiş kalan adetler (paket id → adet).
   final Map<String, int> _remaining = {};
+
+  /// İşletmenin açtığı veya düzenlediği paketler (id → paket). Aynı id'li
+  /// örnek paketin yerine geçer. Kalan adet yine [_remaining]'dedir.
+  final Map<String, Bag> _published = {};
+  int _nextId = 1;
+
+  Business _business(String id) =>
+      _businessLookup?.call(id) ?? mockBusinessById(id);
 
   DateTime _todayAt(int hour, [int minute = 0]) {
     final now = _clock();
@@ -42,8 +60,9 @@ class MockBagRepository implements BagRepository {
     required int remainingCount,
     required DateTime createdAt,
     List<String> tags = const [],
+    int? totalCount,
   }) {
-    final business = mockBusinessById(businessId);
+    final business = _business(businessId);
     return Bag(
       id: id,
       businessId: business.id,
@@ -62,8 +81,54 @@ class MockBagRepository implements BagRepository {
       rating: business.rating,
       reviewCount: business.reviewCount,
       tags: tags,
+      totalCount: totalCount,
     );
   }
+
+  /// İşletmenin paketi için yeni id.
+  String newBagId(String businessId) => 'bag-$businessId-${_nextId++}';
+
+  /// İşletme bilgileri eklenmiş yeni paket (işletme tarafı paket açarken).
+  Bag buildBag({
+    required String id,
+    required String businessId,
+    required String description,
+    required DateTime pickupStart,
+    required DateTime pickupEnd,
+    required double originalPrice,
+    required double price,
+    required int quantity,
+    required List<String> tags,
+  }) => _bag(
+    id: id,
+    businessId: businessId,
+    description: description,
+    pickupStart: pickupStart,
+    pickupEnd: pickupEnd,
+    originalPrice: originalPrice,
+    price: price,
+    remainingCount: quantity,
+    totalCount: quantity,
+    createdAt: _clock(),
+    tags: tags,
+  );
+
+  /// Paketi ekler veya aynı id'li paketin yerine koyar (kalan adet dahil).
+  /// Supabase'de `bags` tablosuna insert/update (RLS: yalnızca üyeler).
+  void putBag(Bag bag) {
+    _published[bag.id] = bag;
+    _remaining[bag.id] = bag.remainingCount;
+  }
+
+  /// Örnek "dünkü" paketler: bugünkü örneklerle aynı, bir gün önce.
+  List<Bag> yesterdayBags(String businessId) => [
+    for (final bag in _bags())
+      if (bag.businessId == businessId)
+        bag.copyWith(
+          pickupStart: bag.pickupStart.subtract(const Duration(days: 1)),
+          pickupEnd: bag.pickupEnd.subtract(const Duration(days: 1)),
+        ),
+  ];
 
   List<Bag> _bags() => [
     _bag(
@@ -75,6 +140,8 @@ class MockBagRepository implements BagRepository {
       originalPrice: 180,
       price: 60,
       remainingCount: 3,
+      // 2'si başka müşterilere satıldı (örnek işletme siparişleri).
+      totalCount: 5,
       createdAt: _minutesAgo(95),
       tags: [BagTags.vejetaryen],
     ),
@@ -176,9 +243,26 @@ class MockBagRepository implements BagRepository {
   ];
 
   List<Bag> _currentBags() => [
-    for (final bag in _bags())
+    for (final bag in [
+      for (final seed in _bags())
+        if (!_published.containsKey(seed.id)) seed,
+      ..._published.values,
+    ])
       bag.withRemainingCount(_remaining[bag.id] ?? bag.remainingCount),
   ];
+
+  /// İşletmenin bugünkü paketleri, beklemeden.
+  List<Bag> todayBagsOf(String businessId) {
+    final now = _clock();
+    return [
+      for (final bag in _currentBags())
+        if (bag.businessId == businessId &&
+            bag.pickupStart.year == now.year &&
+            bag.pickupStart.month == now.month &&
+            bag.pickupStart.day == now.day)
+          bag,
+    ];
+  }
 
   /// Paketin şu anki hâli, beklemeden; bulunamazsa `null`.
   Bag? currentBag(String id) {

@@ -122,7 +122,8 @@ void main() {
       Formatters.price(expected.savings),
     ]);
 
-    expect(find.text('İşletme sahibi misin?'), findsOneWidget);
+    // Mock kullanıcı "Moda Fırını"nın sahibi.
+    expect(find.text('İşletme moduna geç'), findsOneWidget);
     expect(find.text('•••• 4242'), findsOneWidget);
     expect(find.text('Moda, Kadıköy'), findsOneWidget);
     for (final tile in tester.widgetList(find.byType(SettingsTile))) {
@@ -298,7 +299,7 @@ void main() {
     expect(saved?.campaigns, isTrue);
   });
 
-  testWidgets('diğer alt sayfalar: ödeme, SSS, yasal, işletme', (tester) async {
+  testWidgets('diğer alt sayfalar: ödeme, SSS, yasal', (tester) async {
     await _openProfile(tester);
 
     await _openTile(tester, 'Ödeme yöntemleri');
@@ -325,11 +326,7 @@ void main() {
     );
     await _back(tester);
 
-    await tester.tap(find.text('İşletme sahibi misin?'));
-    await _load(tester);
-    expect(find.text('İşletme modu yakında'), findsOneWidget);
-    await _back(tester);
-    expect(find.text('İşletme sahibi misin?'), findsOneWidget);
+    expect(find.text('KVKK ve kullanım koşulları'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -21,7 +21,8 @@ class Bag {
     required this.rating,
     required this.reviewCount,
     this.tags = const [],
-  });
+    int? totalCount,
+  }) : totalCount = totalCount ?? remainingCount;
 
   /// Ücretsiz iptal, teslim başlangıcından bu kadar öncesine kadar yapılabilir.
   static const freeCancellationWindow = Duration(hours: 2);
@@ -43,6 +44,11 @@ class Bag {
   final double originalPrice;
   final double price;
   final int remainingCount;
+
+  /// İşletmenin açtığı toplam adet (`bags.adet`); satılan = toplam − kalan.
+  final int totalCount;
+
+  int get soldCount => totalCount - remainingCount;
 
   /// "Az önce eklendi" sıralaması için.
   final DateTime createdAt;
@@ -79,24 +85,36 @@ class Bag {
   bool canReserve(DateTime now) => !isSoldOut && isReservationOpen(now);
 
   /// Kalan adedi değişmiş kopya.
-  Bag withRemainingCount(int count) => Bag(
+  Bag withRemainingCount(int count) => copyWith(remainingCount: count);
+
+  Bag copyWith({
+    String? description,
+    DateTime? pickupStart,
+    DateTime? pickupEnd,
+    double? originalPrice,
+    double? price,
+    int? remainingCount,
+    int? totalCount,
+    List<String>? tags,
+  }) => Bag(
     id: id,
     businessId: businessId,
     businessName: businessName,
-    description: description,
+    description: description ?? this.description,
     category: category,
-    pickupStart: pickupStart,
-    pickupEnd: pickupEnd,
-    originalPrice: originalPrice,
-    price: price,
-    remainingCount: count,
+    pickupStart: pickupStart ?? this.pickupStart,
+    pickupEnd: pickupEnd ?? this.pickupEnd,
+    originalPrice: originalPrice ?? this.originalPrice,
+    price: price ?? this.price,
+    remainingCount: remainingCount ?? this.remainingCount,
+    totalCount: totalCount ?? this.totalCount,
     createdAt: createdAt,
     address: address,
     latitude: latitude,
     longitude: longitude,
     rating: rating,
     reviewCount: reviewCount,
-    tags: tags,
+    tags: tags ?? this.tags,
   );
 }
 

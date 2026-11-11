@@ -6,14 +6,14 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../../core/constants/map_constants.dart';
 import '../../../../core/location/location_providers.dart';
+import '../../../../core/map/map_tiles.dart';
+import '../../../../core/map/osm_attribution.dart';
 import '../../../profile/presentation/providers/location_preference_providers.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/geo.dart';
 import '../../../bag/domain/bag.dart';
 import '../../../bag/presentation/widgets/circle_icon_button.dart';
-import '../providers/search_providers.dart';
 import 'map_bag_card.dart';
-import 'osm_attribution.dart';
 import 'price_marker.dart';
 import 'user_location_dot.dart';
 
@@ -95,7 +95,6 @@ class _SearchMapViewState extends ConsumerState<SearchMapView> {
   @override
   Widget build(BuildContext context) {
     final userLocation = ref.watch(activeLocationProvider);
-    final showTiles = ref.watch(mapTilesEnabledProvider);
     final selected = _selected;
     final shifts = _spread(widget.bags);
     // Seçili işaretçi diğerlerinin üstünde çizilsin.
@@ -118,11 +117,7 @@ class _SearchMapViewState extends ConsumerState<SearchMapView> {
             onTap: (_, _) => setState(() => _selectedId = null),
           ),
           children: [
-            if (showTiles)
-              TileLayer(
-                urlTemplate: MapConstants.tileUrl,
-                userAgentPackageName: MapConstants.userAgentPackageName,
-              ),
+            const OsmTileLayer(),
             MarkerLayer(
               markers: [
                 Marker(

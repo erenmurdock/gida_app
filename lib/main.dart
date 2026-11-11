@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -10,7 +12,16 @@ import 'features/profile/presentation/providers/location_preference_providers.da
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('tr_TR');
+  _registerFontLicense();
   runApp(const ProviderScope(child: GidaApp()));
+}
+
+/// Gömülü Nunito'nun OFL lisansı, Flutter lisans sayfasında görünsün diye.
+void _registerFontLicense() {
+  LicenseRegistry.addLicense(() async* {
+    final license = await rootBundle.loadString('assets/fonts/OFL.txt');
+    yield LicenseEntryWithLineBreaks(const ['Nunito'], license);
+  });
 }
 
 class GidaApp extends ConsumerWidget {

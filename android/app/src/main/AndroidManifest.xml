@@ -5,6 +5,12 @@
          dilinde gösterir; açıklama uygulama içinde ve mağaza kaydında. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- İşletme modunda müşterinin teslim QR kodunu okutmak için kamera.
+         İzin penceresini Android kendi dilinde gösterir; izin verilmezse
+         uygulama "Kamera izni gerekli" açıklamasını ve "Ayarları aç"
+         butonunu gösterir. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
         android:label="gida_app"
         android:name="${applicationName}"

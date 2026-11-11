@@ -90,7 +90,7 @@ final favoriteBusinessesProvider = Provider<AsyncValue<List<FavoriteBusiness>>>(
   (ref) {
     final favorites = ref.watch(favoritesProvider);
     final bags = ref.watch(nearbyBagsProvider);
-    final now = ref.watch(clockProvider)();
+    final now = ref.watch(minuteClockProvider);
     final location = ref.watch(activeLocationProvider);
 
     final notifyById = favorites.value;

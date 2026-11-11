@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>İşletme modunda müşterinin teslim QR kodunu okutmak için kamerayı kullanıyoruz. Görüntü kaydedilmez.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Yakınındaki fırın, pastane ve restoranların paketlerini ve sana olan uzaklıklarını gösterebilmek için konumunu kullanıyoruz. Konumun kaydedilmez.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
