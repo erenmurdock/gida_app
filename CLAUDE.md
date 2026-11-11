@@ -106,27 +106,61 @@ Kurallar:
   ("60 ₺", "0,4 km", "19:00–20:00").
 
 ## Veri modeli (özet)
-- users(id, ad, telefon, email, is_admin bool default false) — rol alanı yok
-- businesses(id, ad, adres, konum geography(Point), kategori, yetkili_ad,
-  vergi_no, iban, durum[beklemede|onaylandi|reddedildi], commission_rate,
-  free_until, olusturma_zamani) — puan ve değerlendirme sayısı `reviews`'tan
-  hesaplanır (görünüm / RPC). `free_until` = onay tarihi + 1 ay;
-  `commission_rate` ücretsiz dönemden sonra uygulanan oran. `vergi_no` ve
-  `iban` yalnızca işletme üyelerine açıktır.
-- business_members(user_id, business_id, rol[sahip|calisan]) — birincil
-  anahtar (user_id, business_id)
-- favorites(user_id, business_id, bildirim bool default true) — favoriler
-  paket değil İŞLETME bazlıdır; birincil anahtar (user_id, business_id).
-  `bildirim`: işletmenin paketi çıkınca push gönderilsin mi
-- bags(id, business_id, baslik, aciklama, normal_fiyat, satis_fiyati, adet,
-  kalan_adet, teslim_baslangic, teslim_bitis, tarih, etiketler text[]) —
-  satılan = adet − kalan_adet
-- orders(id, bag_id, user_id (müşteri),
-  durum[odendi|teslim_edildi|iptal_musteri|iptal_isletme|gelmedi], teslim_kodu,
-  odeme_id, commission_rate, olusturma_zamani, teslim_zamani)
-  — `commission_rate`: sipariş anındaki oran (işletmenin güncel oranından kopyalanır);
-  `teslim_zamani`: işletmenin teslimi doğruladığı an
-- reviews(id, order_id, puan, yorum) — `puan` 1-5 (1. aşama), `yorum` 2. aşamada
+Kaynak: `supabase/migrations/` (ilk şema: `*_init_schema.sql`). Tüm tablolar
+`public`, PostGIS `extensions` şemasında. Id'ler uuid; her tabloda
+`olusturma_zamani timestamptz default now()`; tüm zamanlar `timestamptz`.
+
+Enum'lar: `isletme_durumu` (beklemede|onaylandi|reddedildi), `uye_rolu`
+(sahip|calisan), `isletme_kategorisi` (firin|pastane|restoran|market|kafe —
+`BagCategory` adları), `siparis_durumu` (odendi|teslim_edildi|iptal_musteri|
+iptal_isletme|gelmedi), `odeme_yontemi` (online|teslimde), `odeme_durumu`
+(bekliyor|alindi|iade_edildi).
+
+- users(id → auth.users on delete cascade, ad, telefon, email, is_admin not
+  null default false) — rol alanı yok. Satırı `auth.users` insert trigger'ı
+  (`handle_new_user`, security definer) oluşturur; e-posta/telefon auth'tan,
+  ad `raw_user_meta_data.ad`'dan. Auth'taki sonraki değişiklikler henüz
+  senkronlanmaz.
+- businesses(id, ad, adres, konum geography(Point,4326) + GIST, kategori not
+  null, durum default beklemede, commission_rate numeric(5,4) 0..1 default
+  0.15, free_until, onay_zamani) — yalnızca herkese açılabilecek alanlar.
+  `onaylandi` ise `onay_zamani` dolu olmalı (CHECK). `free_until` = onay + 1
+  ay (onay RPC'si yazacak); `commission_rate` ücretsiz dönemden sonraki oran.
+  Puan ve değerlendirme sayısı `reviews`'tan hesaplanır (görünüm / RPC).
+- business_private(business_id PK/FK, yetkili_ad, vergi_no 10-11 rakam,
+  iban `TR`+24 rakam) — hassas alanlar ayrı tabloda, çünkü RLS sütun
+  gizleyemez; yalnızca işletme üyelerine açılacak.
+- business_members(user_id, business_id, rol) — PK (user_id, business_id)
+- favorites(user_id, business_id, bildirim default true) — favoriler İŞLETME
+  bazlıdır; PK (user_id, business_id). `bildirim`: paket çıkınca push
+- bags(id, business_id, baslik, aciklama, normal_fiyat, satis_fiyati
+  numeric(10,2), adet, kalan_adet, teslim_baslangic, teslim_bitis, tarih date,
+  etiketler text[]) — satılan = adet − kalan_adet. CHECK: fiyatlar > 0,
+  satis < normal, adet > 0, 0 ≤ kalan_adet ≤ adet, bitis > baslangic.
+  `tarih` = teslim_baslangic'ın Europe/Istanbul günü; `set_bag_tarih`
+  trigger'ı her yazımda hesaplar (gönderilen değer ezilir).
+- orders(id, bag_id (on delete restrict), user_id (müşteri; hesap silinince
+  null — hakediş kaydı kalır), durum default odendi, odeme_yontemi default
+  online, odeme_durumu not null (varsayılan yok), odeme_id null, tutar
+  numeric(10,2), commission_rate, teslim_zamani)
+  — `tutar` ve `commission_rate`: sipariş anındaki değerlerin kopyası.
+  `teslim_zamani`: teslim doğrulandığı an (yalnızca ve her zaman
+  `teslim_edildi`'de dolu).
+  — `durum = odendi` "aktif rezervasyon" demektir; teslimde ödemeli sipariş
+  de `odendi` ile başlar. Para bilgisi `odeme_durumu`'ndadır: online →
+  `alindi` ile başlar, iptalde `iade_edildi` olabilir, gelmedi'de `alindi`
+  kalır; teslimde → `bekliyor` ile başlar, teslimde (`verify_pickup`)
+  `alindi` olur, iptal/gelmedi'de `bekliyor` kalır, iade olmaz. CHECK'ler bu
+  kuralları zorlar (teslim_edildi ⇒ alindi; teslimde: alindi ⇔
+  teslim_edildi; online ≠ bekliyor; iade_edildi ⇒ iptal).
+- order_pickup_codes(order_id PK/FK, teslim_kodu tam 6 rakam) — kod ayrı
+  tabloda: işletme üyeleri siparişi görür ama kodu ASLA okuyamaz; yalnızca
+  sipariş sahibi ve `verify_pickup` erişir.
+- reviews(id, order_id unique, puan smallint 1..5, yorum null) — yorum 2. aşamada
+
+Silme: users/businesses silinince üyelik, favori, business_private, paket
+cascade; siparişi olan paket silinemez (restrict); sipariş silinince kod ve
+puan cascade. RLS her tabloda açık; politika henüz yok (istemci erişemez).
 
 İstemci modelleri: `Business` ve `BusinessMember` (`business/domain`), `Bag` (`bag/domain`;
 `businessId` ile işletmeye bağlı, liste/detay için işletme adı, kategori,
@@ -138,7 +172,10 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
   kullanıcıya detay ekranında açıkça gösterilir.
 - Ödeme uygulama içinde yapılır (iyzico veya PayTR pazar yeri / alt üye işyeri
   modeli). Şimdilik ödeme adımı sahte (mock) çalışır, gerçek entegrasyon sonra
-  eklenecek.
+  eklenecek. Şemada teslimde ödeme (`odeme_yontemi = teslimde`) seçeneği de
+  var; arayüzü henüz yok.
+- Para hareketiyle ilgili her mantık (kazanç, komisyon, iade) `durum`a değil
+  `odeme_durumu`na bakar (`odendi` = aktif rezervasyon, para alındı demek değil).
 - Her işletmenin kaydında komisyon oranı (`commission_rate`) ve ücretsiz dönem
   bitiş tarihi (`free_until`) tutulur. İşletmenin katıldığı tarihten itibaren ilk
   ay komisyon %0'dır. Her siparişte o anki komisyon oranı siparişe kaydedilir.
@@ -170,6 +207,14 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
   ve etkilenen satır sayısını kontrol et. Asla istemci tarafında hesaplama yapma.
 - Row Level Security (RLS) tüm tablolarda açık olmalı. İşletme yalnızca kendi
   paketlerini/rezervasyonlarını görebilir.
+- Şema değişikliği yalnızca yeni migration ile: `npx supabase migration new <ad>`
+  → `supabase/migrations/`. Gönderilmiş (push edilmiş) migration düzenlenmez;
+  düzeltme yeni migration'la yapılır. Yerel Docker yok: veritabanı komutları
+  hep `--remote` ile çalışır. `supabase db push`'u kullanıcı çalıştırır;
+  Claude çalıştırmaz.
+- Fonksiyonlar `set search_path = ''` ile ve nesne adları şemayla yazılır
+  (`public.`, `extensions.`); security definer fonksiyonların `execute`
+  yetkisi gerekmedikçe `anon`/`authenticated`'dan alınır.
 - Yakınlık sorguları PostGIS `ST_DWithin` ile, RPC fonksiyonu üzerinden.
 - Fiyatlar TRY, `numeric(10,2)`; arayüzde `intl` ile Türkçe format.
 - Arayüz dili Türkçe. Metinleri sonradan çeviriye uygun tut (ARB dosyaları).
@@ -222,7 +267,9 @@ Supabase iskeleti (yalnızca bağlantı): `supabase_flutter` ekli; `AppConfig`
 `SUPABASE_PUBLISHABLE_KEY` değerlerini `--dart-define-from-file=env/dev.json` ile okur
 (örnek: `env/dev.example.json`; gerçek `env/*.json` git'e girmez). `core/supabase/`:
 `initSupabaseIfNeeded`, `supabaseClientProvider` (mock modda StateError), `dataSourceProvider`.
-Repository provider'ları hâlâ mock; tablo/auth/Supabase repository'si yok.
+İlk şema migration'ı yazıldı (`supabase/migrations/*_init_schema.sql`: tablolar,
+enum'lar, kısıtlar, indeksler, iki trigger; RLS açık ama politika ve RPC yok).
+Repository provider'ları hâlâ mock; auth ve Supabase repository'si yok.
 
 Android derleme notu: `compileSdk` 37 kullanılıyor; `android/gradle.properties`
 içinde `-Xmx4G` (Gradle JVM belleği) ayarlı. Bu ikisini düşürme.
