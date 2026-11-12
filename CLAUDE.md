@@ -354,6 +354,16 @@ Supabase repository'si yok.
 Android derleme notu: `compileSdk` 37 kullanılıyor; `android/gradle.properties`
 içinde `-Xmx4G` (Gradle JVM belleği) ayarlı. Bu ikisini düşürme.
 
+Dev örnek verisi (`supabase/dev/`, migration DEĞİL, prod'da çalıştırılmaz):
+- `seed_dev.sql`: SQL Editor'e yapıştırılıp çalıştırılır. Mock'taki 9 işletmeyi
+  (sabit uuid: `biz-N` → `00000000-0000-4000-8000-00000000000N`) ve bugünün
+  (Europe/Istanbul) paketlerini yazar; auth/users/orders/reviews oluşturmaz.
+  Paketler günlük eskir: her gün (veya paketler bayatlayınca) yeniden çalıştır;
+  siparişsiz eski paketleri silip bugünküleri kurar, siparişli pakete dokunmaz.
+- `make_owner_dev.sql`: başındaki telefonu düzenle; o telefonla giriş yapmış
+  (Aşama 4) `public.users` kullanıcısını Moda Fırını'nın `sahip` üyesi yapar.
+  Önce `seed_dev.sql` çalışmış olmalı.
+
 Test kuralları:
 - Çalışırken yalnızca değiştirdiğin özelliğin test dosyalarını çalıştır
   (`timeout 300 flutter test test/<dosya>_test.dart`). Tüm test paketini
