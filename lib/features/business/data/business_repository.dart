@@ -9,6 +9,10 @@ abstract interface class BusinessRepository {
   /// bulunamazsa veya onaylı değilse `null`.
   Future<Business?> getBusinessById(String id);
 
+  /// Müşteri tarafı: verilen işletmelerden onaylı olanlar (tek sorgu); yok
+  /// olan/onaysız id'ler sonuçta yer almaz.
+  Future<List<Business>> getBusinessesByIds(Set<String> ids);
+
   /// İşletme tarafı: kullanıcının üyesi olduğu işletme, durumu ne olursa
   /// olsun (IBAN ve vergi no dahil). Üye değilse veya yoksa `null` (RLS).
   Future<Business?> getBusiness(String id);

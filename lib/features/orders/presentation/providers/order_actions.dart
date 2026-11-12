@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../bag/domain/bag.dart';
 import '../../../bag/presentation/providers/bag_providers.dart';
+import '../../../favorites/presentation/providers/favorites_providers.dart';
 import '../../domain/order.dart';
 import '../../domain/order_exception.dart';
 import 'order_providers.dart';
@@ -69,6 +70,7 @@ class OrderActions {
       ..invalidate(activeOrdersProvider)
       ..invalidate(pastOrdersProvider)
       ..invalidate(bagByIdProvider(bagId))
-      ..invalidate(nearbyBagsProvider);
+      ..invalidate(nearbyBagsProvider)
+      ..invalidate(favoriteTodayBagsProvider);
   }
 }

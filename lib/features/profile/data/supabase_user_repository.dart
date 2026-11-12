@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/utils/phone_number.dart';
+import '../../bag/data/bag_row_mapper.dart';
 import '../domain/app_user.dart';
 import 'user_repository.dart';
 
@@ -59,6 +60,6 @@ class SupabaseUserRepository implements UserRepository {
     fullName: (row['ad'] as String?) ?? '',
     phone: PhoneNumber.display((row['telefon'] as String?) ?? ''),
     email: (row['email'] as String?) ?? '',
-    memberSince: DateTime.parse(row['olusturma_zamani'] as String).toLocal(),
+    memberSince: timestamptzToTurkey(row['olusturma_zamani']),
   );
 }

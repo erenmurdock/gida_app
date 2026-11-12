@@ -38,6 +38,15 @@ class MockBagRepository implements BagRepository {
   final Map<String, Bag> _published = {};
   int _nextId = 1;
 
+  @override
+  Future<List<Bag>> getTodayBagsOfBusinesses(Set<String> businessIds) async {
+    final all = await getNearbyBags();
+    return [
+      for (final bag in all)
+        if (businessIds.contains(bag.businessId)) bag,
+    ];
+  }
+
   Business _business(String id) =>
       _businessLookup?.call(id) ?? mockBusinessById(id);
 

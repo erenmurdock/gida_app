@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../favorites/presentation/favorite_feedback.dart';
 import '../../../favorites/presentation/providers/favorites_providers.dart';
 
 /// Kart üzerindeki favori kalp butonu. Görünür daire 32px, dokunma alanı 44px.
@@ -21,7 +22,7 @@ class FavoriteButton extends ConsumerWidget {
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => ref.read(favoritesProvider.notifier).toggle(businessId),
+        onTap: () => ref.toggleFavoriteWithFeedback(context, businessId),
         child: SizedBox(
           width: 44,
           height: 44,

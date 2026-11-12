@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../favorites/presentation/favorite_feedback.dart';
 import '../../../favorites/presentation/providers/favorites_providers.dart';
 import 'circle_icon_button.dart';
 
@@ -19,7 +20,7 @@ class BagFavoriteButton extends ConsumerWidget {
       icon: isFavorite ? Icons.favorite : Icons.favorite_border,
       iconColor: isFavorite ? AppColors.secondary : AppColors.textPrimary,
       tooltip: isFavorite ? 'Favorilerden çıkar' : 'Favorilere ekle',
-      onPressed: () => ref.read(favoritesProvider.notifier).toggle(businessId),
+      onPressed: () => ref.toggleFavoriteWithFeedback(context, businessId),
     );
   }
 }

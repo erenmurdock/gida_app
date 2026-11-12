@@ -53,6 +53,15 @@ class MockBusinessRepository implements BusinessRepository {
   }
 
   @override
+  Future<List<Business>> getBusinessesByIds(Set<String> ids) async {
+    await Future<void>.delayed(delay);
+    return [
+      for (final id in ids)
+        if (currentBusiness(id) case final b? when b.isApproved) b,
+    ];
+  }
+
+  @override
   Future<Business?> getBusinessById(String id) async {
     await Future<void>.delayed(delay);
     final business = currentBusiness(id);

@@ -18,6 +18,11 @@ abstract interface class BagRepository {
     required DateTime now,
   });
 
+  /// Verilen işletmelerin BUGÜNKÜ paketleri (tükenen ve kapananlar dahil);
+  /// yarıçaptan bağımsızdır. Supabase'de `bag_listings` (`business_id in (...)`
+  /// ve `bugun = true`).
+  Future<List<Bag>> getTodayBagsOfBusinesses(Set<String> businessIds);
+
   /// Tek bir paket; bulunamazsa `null`.
   Future<Bag?> getBagById(String id);
 }

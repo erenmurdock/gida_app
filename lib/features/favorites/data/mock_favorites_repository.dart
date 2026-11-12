@@ -22,6 +22,12 @@ class MockFavoritesRepository implements FavoritesRepository {
   }
 
   @override
+  Future<Map<String, bool>> getFavorites() async {
+    await Future<void>.delayed(delay);
+    return {for (final id in _favorites) id: _notify[id] ?? true};
+  }
+
+  @override
   Future<bool> toggleFavorite(String businessId) async {
     await Future<void>.delayed(delay);
     if (_favorites.remove(businessId)) return false;

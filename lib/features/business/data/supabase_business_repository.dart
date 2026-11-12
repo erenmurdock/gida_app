@@ -37,6 +37,16 @@ class SupabaseBusinessRepository implements BusinessRepository {
     }
   }
 
+  @override
+  Future<List<Business>> getBusinessesByIds(Set<String> ids) async {
+    if (ids.isEmpty) return const [];
+    final rows = await _client
+        .from('business_listings')
+        .select(businessListingColumns)
+        .inFilter('id', ids.toList());
+    return [for (final row in rows) businessFromRow(row)];
+  }
+
   // TODO(asama7): business_members üzerinden üye tarafı okuma.
   @override
   Future<Business?> getBusiness(String id) =>

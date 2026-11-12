@@ -6,8 +6,8 @@ import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/error_retry.dart';
-import '../../bag/presentation/providers/bag_providers.dart';
 import '../domain/favorite_business.dart';
+import 'favorite_feedback.dart';
 import 'providers/favorites_providers.dart';
 import 'widgets/favorite_business_card.dart';
 import 'widgets/favorites_header.dart';
@@ -18,9 +18,8 @@ class FavoritesScreen extends ConsumerWidget {
   const FavoritesScreen({super.key});
 
   void _remove(BuildContext context, WidgetRef ref, FavoriteBusiness item) {
-    final notifier = ref.read(favoritesProvider.notifier);
     final id = item.business.id;
-    notifier.setFavorite(id, false);
+    ref.setFavoriteWithFeedback(context, id, false);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -29,7 +28,7 @@ class FavoritesScreen extends ConsumerWidget {
           persist: false,
           action: SnackBarAction(
             label: 'Geri al',
-            onPressed: () => notifier.setFavorite(id, true),
+            onPressed: () => ref.setFavoriteWithFeedback(context, id, true),
           ),
         ),
       );
@@ -37,7 +36,8 @@ class FavoritesScreen extends ConsumerWidget {
 
   Future<void> _refresh(WidgetRef ref) {
     ref.invalidate(favoritesProvider);
-    return ref.refresh(nearbyBagsProvider.future);
+    ref.invalidate(favoriteBusinessListProvider);
+    return ref.refresh(favoriteTodayBagsProvider.future);
   }
 
   @override
@@ -97,9 +97,12 @@ class FavoritesScreen extends ConsumerWidget {
                               onOpenBag: () =>
                                   context.push(AppRoutes.bag(item.nextBag!.id)),
                               onRemove: () => _remove(context, ref, item),
-                              onNotifyChanged: (value) => ref
-                                  .read(favoritesProvider.notifier)
-                                  .setNotify(item.business.id, value),
+                              onNotifyChanged: (value) =>
+                                  ref.setNotifyWithFeedback(
+                                    context,
+                                    item.business.id,
+                                    value,
+                                  ),
                             );
                           },
                         ),

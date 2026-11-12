@@ -335,7 +335,7 @@ Tamamlananlar (hepsi mock veriyle çalışır; ayrıntı için ilgili feature'ı
   önbellek hatası bu yüzden önlenir; regresyon testi `bag_sale_status_test.dart`).
 - Ortak parçalar: `core/widgets/` (onay diyaloğu, boş durum, kesik çizgili çerçeve,
   form alanı), `core/map/`, `core/utils/` (formatters, geo, turkey_time, turkish_text).
-- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (217 test + auth testleri;
+- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (290 test, auth ve Supabase eşleyici testleri dahil;
   tüm paket ~40-75 sn).
 
 Supabase iskeleti (yalnızca bağlantı): `supabase_flutter` ekli; `AppConfig`
@@ -348,8 +348,8 @@ enum'lar, kısıtlar, indeksler, iki trigger). RLS politikaları ve tablo/sütun
 yetkileri yazıldı (`*_rls_policies.sql`, kontrol: `supabase/tests/rls_check.sql`);
 Okuma RPC'leri ve görünümleri yazıldı (`*_read_rpcs.sql`, kontrol:
 `supabase/tests/read_rpcs_check.sql`). Yazma RPC'leri ve örnek veri yok.
-Repository provider'ları: auth, kullanıcı (`users`), paket ve işletme OKUMA
-Supabase'e bağlı (`isSupabaseModeProvider` ile seçilir); sipariş, favori,
+Repository provider'ları: auth, kullanıcı (`users`), paket ve işletme OKUMA,
+favoriler Supabase'e bağlı (`isSupabaseModeProvider` ile seçilir); sipariş,
 ödeme ve işletme paneli hâlâ mock (aşağıya bak).
 
 Aşama 5a (paket/işletme okuma): `SupabaseBagRepository` (`nearby_bags`,
@@ -364,6 +364,24 @@ yarıçap 10 km), `searchBags(filters, location:, now:)`, `getBagById` (uuid
 olmayan id → null). Mesafe hâlâ istemcide (`distanceKmProvider`).
 Henüz bağlanmamış Supabase özellikleri `SupabaseNotConnectedException`
 (`core/supabase/`) fırlatır.
+
+Aşama 5b (favoriler): `SupabaseFavoritesRepository` (`favorites` tablosu,
+sütunlar açık: `favoriteColumns`; `getFavorites` tek sorgu; `toggleFavorite`
+önce `delete ... returning`, satır dönmezse `insert`, çift kayıt 23505 yok
+sayılır; `setNotify` yalnızca `bildirim` günceller). Hatalar `FavoritesFailure`
+(Türkçe mesaj; RLS 42501 → "Bu işletme şu an favorilere eklenemiyor.",
+`favorites_failure.dart`). Kalp/anahtar çağrıları `favorite_feedback.dart`
+(`WidgetRef.toggleFavoriteWithFeedback` vb.) ile hatada SnackBar gösterir;
+iyimser güncelleme/geri alma `FavoritesNotifier`'da aynen. Favoriler ekranı
+artık `nearbyBagsProvider`'a BAĞLI DEĞİL: `favoriteBusinessListProvider`
+(`BusinessRepository.getBusinessesByIds` → `business_listings` `id in`) ve
+`favoriteTodayBagsProvider` (`BagRepository.getTodayBagsOfBusinesses` →
+`bag_listings` `business_id in` + `bugun = true`; yarıçap dışındaki favorinin
+paketi de görünür). Sorgulanan id kümesi oturumda görülenlerin birleşimidir
+(geri al/bildirim anahtarı yeniden sorgu atmaz). Not: favoriden çıkarınca
+satır silindiği için Supabase'de "Geri al" ile dönen işletmenin eski
+bildirim tercihi korunmaz (varsayılan açık); mock'ta korunur. Testler ağsız:
+`http` paketinin `MockClient`'ı ile sahte HTTP (`http` dev bağımlılığı).
 
 Aşama 4 (telefonla giriş, OTP) yazıldı — `DATA_SOURCE=supabase` iken gerçek:
 - `features/auth/`: `AuthRepository` (soyut: `currentUser` senkron,
@@ -387,17 +405,14 @@ Aşama 4 (telefonla giriş, OTP) yazıldı — `DATA_SOURCE=supabase` iken gerç
   günceller. Supabase modunda profilde telefon/e-posta salt okunur, "Hesabımı
   sil" "yakında"; "Çıkış yap" gerçekten çıkış yapar (mock modda yalnızca
   SnackBar).
-- GEÇİCİ DURUM (Aşama 5a sonrası): Supabase modunda giriş, profil
+- GEÇİCİ DURUM (Aşama 5b sonrası): Supabase modunda giriş, profil
   (`users.ad`), paket (yakındaki, arama, detay) ve işletme (müşteri tarafı
-  `getBusinessById`) okuması gerçek; sipariş/ödeme/favori/işletme modu hâlâ
-  MOCK. Sonuçları:
+  `getBusinessById`) okuması ve favoriler gerçek; sipariş/ödeme/işletme modu
+  hâlâ MOCK. Sonuçları:
   - Rezervasyon/ödeme ENGELLİ: paket detayında "Rezerve et" ödeme panelini
     açmaz, "Sipariş verme yakında." gösterir; `OrderActions.checkout` ödeme
     almadan `OrderingUnavailableException` fırlatır (mock sipariş sistemi
     uuid paket id'lerini tanımaz).
-  - Favoriler mock (`biz-N` id'leri): `business_listings` uuid olmayan id'yi
-    bulamaz (`22P02` → null), kart atlanır; çökme yok ama gerçek işletmeler
-    favorilenirse bellekte tutulur ve uygulama kapanınca silinir.
   - İşletme modu: `SupabaseBusinessRepository.getMyBusinesses/watchMyBusinesses`
     boş döner (kullanıcı "işletmesiz"; Profil'de başvuru kartı görünür ama
     `apply` `SupabaseNotConnectedException` fırlatır); `getBusiness` ve
@@ -457,8 +472,8 @@ Bilinen eksikler:
 - Supabase RPC'leri yok: `create_order`, `cancel_order`, `verify_pickup`,
   işletme başvurusu/onayı, işletmenin müşteri adını (en az veriyle) ve
   komisyon/ücretsiz dönem/kazanç bilgisini alacağı RPC'ler. Okuma
-  RPC'lerini paket/işletme okuması kullanıyor (Aşama 5a); sipariş, favori,
-  işletme tarafı hâlâ mock.
+  RPC'lerini paket/işletme okuması kullanıyor (Aşama 5a), favoriler tabloyu
+  doğrudan kullanıyor (5b); sipariş ve işletme tarafı hâlâ mock.
 - İşletme tarafı:
   - Admin paneli yok; başvurular mock'ta 1 sn sonra otomatik onaylanır,
     reddetme akışı ve komisyon oranı belirleme yok (TODO(admin)).
@@ -498,15 +513,16 @@ Bilinen eksikler:
   sunucuda süzülür (`searchPreviewProvider` → `_serverSearchProvider`; filtre
   panelindeki canlı sayı her taslak değişiminde ağ isteği atar; dakika saatini
   izlemez, bu yüzden rezervasyonu kapanan paket bir sonraki sorguya kadar
-  listede kalabilir). Mesafe "sınırsız" = 10 km. Favoriler bugünkü paketleri
-  `nearbyBagsProvider`'dan aldığı için yarıçap (10 km) dışındaki favorinin
-  paketi görünmüyor (`bag_listings` ile çözülecek). Arama/filtre durumu
-  yalnızca bellekte.
+  listede kalabilir). Mesafe "sınırsız" = 10 km. Arama/filtre durumu yalnızca bellekte.
 - Puan yalnızca bellekte (`Order.rating`); Supabase'de `reviews` tablosuna
   yazılacak. Yazılı yorum 2. aşamada.
-- Favoriler ve bildirim tercihleri yalnızca bellekte; uygulama kapanınca
-  silinir. "Paket çıkınca bildirim" anahtarı yalnızca tercihi kaydeder; push
-  bildirimi 2. aşamada.
+- Favoriler Supabase modunda kalıcı (`favorites`), mock modda yalnızca
+  bellekte. Supabase'deki favori okuma/yazma gerçek veritabanına karşı
+  doğrulanmadı (testler ağsız). "Paket çıkınca bildirim" anahtarı yalnızca
+  tercihi kaydeder; push bildirimi 2. aşamada.
+- Giriş ekranlarının (`features/auth/presentation`: telefon, kod, ad) tasarımı
+  GEÇİCİDİR, ileride yenilenecek. Mantık repository/provider katmanında
+  olduğundan yalnızca ekranlar değiştirilir.
 - Harita yalnızca Ara sekmesinde; Keşfet'te harita yok. OSM'nin ücretsiz
   karo sunucusu kullanılıyor (kullanım artarsa ücretli sağlayıcıya geçilmeli).
   Semt listesi sabit (5 Kadıköy semti); adres arama/ters geocoding yok
@@ -524,9 +540,9 @@ Bilinen eksikler:
 
 Sıradaki adım: Supabase'e geçiş (mock repository'lerin gerçek uygulamalarla
 değiştirilmesi). Kapsam: şema ✓, RLS ✓, okuma RPC'leri ✓, auth (telefon OTP) ✓,
-paket/işletme OKUMA repository'leri ✓ (Aşama 5a), `create_order` ve
-`verify_pickup` RPC'leri, gelmedi için zamanlanmış iş, sipariş/favori
-repository'leri, işletme tarafı (başvuru, üyelik, panel: TODO(asama7)).
+paket/işletme OKUMA repository'leri ✓ (Aşama 5a), favori repository'si ✓
+(Aşama 5b), `create_order` ve `verify_pickup` RPC'leri, gelmedi için
+zamanlanmış iş, sipariş repository'si, işletme tarafı (başvuru, üyelik, panel: TODO(asama7)).
 
 ## Kod tarzı
 - `flutter analyze` uyarısız olmalı; `dart format` uygulanmış olmalı.

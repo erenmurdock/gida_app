@@ -45,6 +45,18 @@ class SupabaseBagRepository implements BagRepository {
   }
 
   @override
+  Future<List<Bag>> getTodayBagsOfBusinesses(Set<String> businessIds) async {
+    if (businessIds.isEmpty) return const [];
+    final rows = await _client
+        .from('bag_listings')
+        .select(bagListingColumns)
+        .inFilter('business_id', businessIds.toList())
+        .eq('bugun', true)
+        .order('teslim_baslangic');
+    return _bags(rows);
+  }
+
+  @override
   Future<Bag?> getBagById(String id) async {
     try {
       final row = await _client

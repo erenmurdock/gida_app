@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/utils/clock.dart';
 import '../../../bag/domain/bag.dart';
 import '../../../bag/presentation/providers/bag_providers.dart';
+import '../../../favorites/presentation/providers/favorites_providers.dart';
 import '../../../orders/data/mock_order_repository.dart';
 import '../../../orders/domain/order.dart';
 import '../../../orders/presentation/providers/order_providers.dart';
@@ -123,6 +124,7 @@ class BusinessBagActions {
     _ref
       ..invalidate(todayBagProvider)
       ..invalidate(nearbyBagsProvider)
+      ..invalidate(favoriteTodayBagsProvider)
       ..invalidate(bagByIdProvider);
   }
 

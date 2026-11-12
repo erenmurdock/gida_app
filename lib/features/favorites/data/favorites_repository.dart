@@ -6,6 +6,9 @@
 abstract interface class FavoritesRepository {
   Future<Set<String>> getFavoriteBusinessIds();
 
+  /// Tüm favoriler tek seferde: işletme id → bildirim açık mı.
+  Future<Map<String, bool>> getFavorites();
+
   /// Favorideyse çıkarır, değilse ekler. Yeni durumu döndürür (`true` =
   /// favoride). Yeni eklenen işletmede bildirim varsayılan olarak açıktır.
   Future<bool> toggleFavorite(String businessId);
