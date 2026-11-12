@@ -289,6 +289,98 @@ tarafı Aşama 7'de.
   `create_order`'ın EXECUTE'u authenticated'dan alınıp Edge Function /
   webhook'a bırakılmalı.
 
+### İşletme RPC'leri ve paket kuralları (Aşama 7a)
+Kaynak: `supabase/migrations/*_business_rpcs.sql`; kontrol betiği
+`supabase/tests/business_rpcs_check.sql` (aynı düzen). Hepsi security
+definer, `search_path = ''`; EXECUTE yalnızca authenticated. Dart tarafı
+henüz bağlı DEĞİL (7b). Üyelik kontrolü `private.require_member`.
+
+| Ad | Parametreler | Dönüş | Kim | Ne yapar |
+|---|---|---|---|---|
+| `apply_business` | `p_ad, p_kategori, p_adres, p_lat, p_lng, p_yetkili_ad, p_vergi_no, p_iban` | işletme uuid'i | oturumlu herkes | `businesses` (beklemede) + `business_private` + `business_members` (sahip), tek transaction. Sunucuda doğrular (IBAN normalize + mod-97, vergi no 10-11 rakam, konum). Aynı anda en fazla 1 bekleyen başvuru; 24 saatte 3 başvuru |
+| `approve_business` | `p_business_id`, `p_commission_rate` (isteğe bağlı, 0..1) | void | `users.is_admin` | beklemede\|reddedildi → onaylandi; `onay_zamani = now()`, `free_until = onay + 1 ay` (İstanbul takvimi); oran verilmezse şemadaki kalır. Zaten onaylıysa GB007 |
+| `reject_business` | `p_business_id` | void | `users.is_admin` | yalnızca beklemede → reddedildi. Gerekçe saklanmaz |
+| `my_businesses` | `p_business_id` (null = hepsi) | `setof my_business_listing` | üye | Üyelikler + işletme (her durumda) + `rol` + puan. `commission_rate, free_until, onay_zamani, yetkili_ad, vergi_no, iban` YALNIZCA sahibe (çalışanda null). Üye olunmayan id → boş |
+| `business_orders` | `p_business_id, p_baslangic, p_bitis` (teslim başlangıcı `[bas, bit)`, en çok 92 gün) | `setof business_order_listing` | sahip + çalışan | `id, bag_id, baslik, musteri_ad, adet, tutar, birim_fiyat, teslim_baslangic, teslim_bitis, tarih, durum, gorunen_durum, odeme_yontemi, odeme_durumu, olusturma_zamani, teslim_zamani`. `musteri_ad` kısa ("Deniz K."; ad yok/hesap silinmiş → null). Kod, user_id, telefon, komisyon YOK |
+| `business_earnings` | `p_business_id`, `p_ay date` (null = bu ay) | tek satır `business_earnings_summary` | YALNIZCA sahip | Aylık kazanç (aşağıya bak) |
+| `business_follower_count` | `p_business_id` | integer | sahip + çalışan | `favorites.bildirim = true` sayısı |
+| `add_bag_quantity` | `p_bag_id, p_adet` (1..1000) | yeni `kalan_adet` | sahip + çalışan | Atomik `adet += n` (istemci toplamı hesaplamaz) |
+| `verify_pickup` | `p_business_id, p_kod`, `p_order_id` (null = elle kod), `p_erken_izin` (varsayılan false) | tek satır `pickup_result` | sahip + çalışan | Teslim doğrulama (aşağıya bak) |
+
+- **Kazanç kuralı** (`business_earnings`): yalnızca `odeme_durumu = alindi`.
+  *teslim*: `durum = teslim_edildi`. *gelmedi*: online ödenmiş ve gelinmemiş
+  (`durum = gelmedi` YA DA türetilmiş: `odendi` + `teslim_bitis` geçmiş);
+  teslimde ödemeli gelmedi sayılmaz. İptaller (iade edilmiş ya da iadesi
+  bekleyen) sayılmaz. Ay = `bags.tarih`'in ayı. net = Σ tutar × (1 −
+  siparişteki `commission_rate`). Sütunlar: `ay, teslim_siparis_sayisi,
+  teslim_paket_adedi, teslim_brut, teslim_net, gelmedi_siparis_sayisi,
+  gelmedi_paket_adedi, gelmedi_brut, gelmedi_net, brut_tutar,
+  komisyon_tutar, net_kazanc`.
+- **`verify_pickup` sonuçları HATA DEĞİL**, dönüş satırının `sonuc`
+  alanıdır (raise yanlış deneme kaydını da geri alırdı). Yalnızca
+  oturum/üyelik raise edilir (GB001/GB002). `pickup_result`: `sonuc,
+  kalan_deneme, kilit_bitis, order_id, bag_id, baslik, musteri_ad, adet,
+  tutar, teslim_baslangic, teslim_bitis, durum, odeme_yontemi, odeme_durumu,
+  teslim_zamani` (sipariş alanları yalnızca kod doğru ve sipariş bu
+  işletmeninse dolu; kod asla dönmez).
+
+  | `sonuc` | İstemci karşılığı (7b) |
+  |---|---|
+  | `teslim_edildi` | başarı |
+  | `kod_bulunamadi` | `PickupCodeNotFoundException` |
+  | `baska_isletme` | `PickupWrongBusinessException` |
+  | `bugun_degil` | `PickupNotTodayException` |
+  | `iptal` | `PickupCancelledException` |
+  | `zaten_teslim` | `AlreadyPickedUpException(teslim_zamani)` |
+  | `suresi_gecti` | `PickupExpiredException(teslim_bitis)` |
+  | `erken` | `PickupTooEarlyException` (sonra `p_erken_izin: true`) |
+  | `kilitli` | YENİ istisna türü gerekir (`kilit_bitis`) |
+
+  Sıra mock ile aynı: kod biçimi → sipariş → işletme → bugün mü → iptal /
+  zaten teslim / süresi geçti → erken → koşullu UPDATE (`teslim_edildi`,
+  `teslim_zamani = now()`, `odeme_durumu = alindi`).
+- **Kaba kuvvet**: denemeler `pickup_attempts`'e yazılır (istemciye yetki
+  yok; denenen kod saklanmaz). Sipariş başına 15 dk'da 5 yanlış kod →
+  sipariş 15 dk `kilitli` (doğru kod da reddedilir; kilitliyken deneme
+  sayılmaz). Siparişe bağlanamayan yanlışlar (elle kod, bulunamayan ya da
+  başka işletmeye ait id) işletme başına 15 dk'da 10 → elle kod 15 dk
+  kilitli (QR ile kendi siparişi etkilenmez). `baska_isletme` yalnızca id +
+  DOĞRU kodla döner; elle kodla başka işletmenin siparişi aranmaz. Biçimi
+  bozuk kod tahmin sayılmaz.
+- **Paket kuralları** (`bags_business_rules` trigger'ı; doğrudan yazma RLS
+  ile açık kalır). Yalnızca `current_user = authenticated` yazımlarına
+  uygulanır; postgres (seed, kontrol betikleri, definer RPC'ler) muaf.
+  INSERT: teslim günü bugün (GB009), `teslim_bitis > now()` (GB010);
+  onaysız/üye değilse RLS 42501. UPDATE: işletme onaylı (GB008), gün
+  değişemez (GB009), `teslim_bitis > now()` — biten paket düzenlenemez
+  (GB010), satılan > 0 ise `normal_fiyat, satis_fiyati, teslim_baslangic,
+  teslim_bitis` değişemez (GB011). "Günde 1 paket" sunucuda ZORLANMAZ
+  (panel sınırı).
+- **Admin akışı**: çekirdek `private.approve_business_core /
+  reject_business_core` yetki kontrolü yapmaz, istemci rollerinde EXECUTE'u
+  yoktur. Admin şimdilik Supabase SQL Editor'den
+  `supabase/admin/isletme_onay.sql` ile çalışır (bekleyenleri listeler,
+  çekirdeği çağırır; SQL Editor'de `auth.uid()` boş olduğundan public
+  sarmalayıcılar orada GB001 verir). Tablo elle güncellenmez. Uygulamadan
+  onay için `users.is_admin = true` gerekir (admin paneli yok).
+- Hata kodları (sınıf `GB`):
+
+| Kod | Anlam |
+|---|---|
+| GB001 | oturum yok |
+| GB002 | işletme yok ya da üyesi değilsin (tek kod; varlık sızmaz) |
+| GB003 | yalnızca sahip (`business_earnings`) |
+| GB004 | yalnızca admin |
+| GB005 | başvuru verisi geçersiz, `{"alan": "ad\|kategori\|adres\|konum\|yetkili_ad\|vergi_no\|iban"}` |
+| GB006 | başvuru sınırı, `{"neden": "bekleyen"\|"sinir"}` |
+| GB007 | işletme bu geçişe uygun durumda değil |
+| GB008 | paket: işletme onaylı değil |
+| GB009 | paket: teslim günü bugün değil / gün değiştirilemez |
+| GB010 | paket: teslim bitişi şimdiden sonra olmalı |
+| GB011 | paket: satış başladı, fiyat/saat değişemez |
+| GB012 | paket yok (`add_bag_quantity`) |
+| 22023 | geçersiz parametre (oran, aralık, adet) |
+
 İstemci modelleri: `Business` ve `BusinessMember` (`business/domain`), `Bag` (`bag/domain`;
 `businessId` ile işletmeye bağlı, liste/detay için işletme adı, kategori,
 adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip döndürür),
@@ -311,6 +403,14 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
 - Müşteri, teslim başlangıcından 2 saat öncesine kadar ücretsiz iptal edebilir;
   iptalde paket tekrar satışa açılır (`kalan_adet` +1).
 - İşletme iptal ederse ücret iade edilir. Müşteri gelmezse ücret iade edilmez.
+- Gelmedi parası İŞLETMEYE ödenir: müşteri online ödeyip gelmezse tutar,
+  komisyon düşülerek işletmenin kazancına sayılır. Kazanç = `odeme_durumu =
+  alindi` olan `teslim_edildi` + gelmedi siparişleri. Teslimde ödemeli
+  gelmedi'de para alınmadığı için kazanç yoktur. İptaller sayılmaz.
+- İşletme, satış başladıktan (ilk sipariş) sonra paketin fiyatını ve teslim
+  saatlerini değiştiremez; adet artırabilir, açıklamayı düzeltebilir. Paket
+  yalnızca bugün için açılır.
+- Teslim kodunda sipariş başına 5 yanlış deneme → 15 dakika kilit.
 - Rezervasyon, teslim bitişinden 30 dakika öncesine kadar açıktır.
 - Bir kullanıcı aynı işletmenin aynı günkü paketlerinden en fazla 2 adet alabilir.
 - Detay ekranında alerjen uyarısı bulunur: içerik sürpriz olduğu için alerjisi
@@ -326,7 +426,8 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
   bunu kullanır. Sipariş id'si `:` içermez, kod tam 6 rakam.
 - QR yalnızca siparişi bulmaya yarar; doğrulama istemcide değil, Supabase
   `verify_pickup` RPC'sinde yapılır (üyelik, kod, işletme, gün, durum ve
-  `durum = 'odendi'` koşullu tek UPDATE).
+  `durum = 'odendi'` koşullu tek UPDATE). QR → `p_order_id` + `p_kod`; elle
+  kod → yalnızca `p_kod` (bkz. "İşletme RPC'leri").
 
 ## Kritik kurallar
 - `kalan_adet` düşürme işlemi atomik olmalı: Supabase RPC (PostgreSQL fonksiyonu)
@@ -572,13 +673,32 @@ Bilinen eksikler:
   ödemede akış sunucuya taşınacak (paket ayır → iyzico/PayTR → webhook ile
   kesinleştir); şimdilik istemci "öde → sipariş oluştur → hata olursa iade"
   sırasını izliyor.
-- Supabase RPC'leri yok: `verify_pickup`, işletme başvurusu/onayı,
-  işletmenin müşteri adını (en az veriyle) ve komisyon/ücretsiz
-  dönem/kazanç bilgisini alacağı RPC'ler, gelmedi için zamanlanmış iş.
+- Supabase'de eksik: gelmedi için zamanlanmış iş (Aşama 8), iade akışı
+  (`iade_edildi`'yi yazan yok), işletme iptali (`iptal_isletme`) RPC'si,
+  onaylı işletmeyi askıya alma, çalışan (`calisan`) ekleme/çıkarma RPC'si.
   `create_order`/`cancel_order`/`my_orders` yazıldı (6a) ve istemci
-  `SupabaseOrderRepository` ile bağlandı (6b, aşağıya bak). Okuma RPC'lerini
+  `SupabaseOrderRepository` ile bağlandı (6b). İşletme RPC'leri yazıldı
+  (7a: başvuru, onay/ret, `my_businesses`, `business_orders`,
+  `business_earnings`, `business_follower_count`, `add_bag_quantity`,
+  `verify_pickup`, paket kuralları trigger'ı) ama push edilip gerçek
+  veritabanında ÇALIŞTIRILMADI ve Dart'a bağlanmadı (7b). Okuma RPC'lerini
   paket/işletme okuması kullanıyor (Aşama 5a), favoriler tabloyu doğrudan
   kullanıyor (5b).
+- 7b'de yapılacaklar (Dart): `SupabaseBusinessRepository` (`apply` →
+  `apply_business`, `getMyBusinesses/getBusiness` → `my_businesses`,
+  `getNotifyFollowerCount`; `watchMyBusinesses` için Realtime ya da
+  yoklama), `SupabaseBusinessOrderRepository.getOrders` → `business_orders`
+  (komisyon dönmez: kazanç istemcide hesaplanmaz, `business_earnings`
+  okunur; gelmedi kazancı da gösterilmeli), `verifyPickup` → `verify_pickup`
+  (`sonuc` → `PickupException` eşlemesi; `kilitli` için yeni istisna türü ve
+  mesaj), paket repository'si (insert/update + `add_bag_quantity`; GB008–
+  GB011 mesajları), çalışan rolünde kazanç kartının gizlenmesi
+  (`business_earnings` GB003, `my_businesses` gizli alanları null). Mock'un
+  sunucudan ayrıldığı yerler: mock onayda `commissionRate: 0` yazar (sunucu
+  0,15 bırakır), `monthlyEarnings` gelmediyi saymaz (sunucu sayar),
+  `publishBag` günde 1 paket ister (sunucu istemez), mock satış sonrası
+  fiyat/saat değişikliğine izin verir (sunucu GB011), mock `verifyPickup`
+  kodu tüm işletmelerde arar ve deneme sınırı yoktur.
 - Sipariş RPC'leri: `my_orders.normal_tutar` paketin güncel normal
   fiyatından hesaplanır (sipariş anı kopyası değil); teslim saatleri de
   paketten okunur (satış sonrası değişiklik kısıtlanmıyor). Eşzamanlılık
@@ -586,22 +706,29 @@ Bilinen eksikler:
   elle denenmeli. İptal sınırı sunucuda `≤ başlangıç − 2 saat`, mock'ta
   `<` (tek anlık fark). `my_orders` sayfalama yapmaz.
 - İşletme tarafı:
-  - Admin paneli yok; başvurular mock'ta 1 sn sonra otomatik onaylanır,
-    reddetme akışı ve komisyon oranı belirleme yok (TODO(admin)).
-  - Teslim doğrulama mock'ta istemcide; Supabase `verify_pickup` RPC'si
-    yazılmadı. Mock işletme üyeliğini kontrol etmiyor. Gelmedi yalnızca
+  - Admin paneli yok; başvurular mock'ta 1 sn sonra otomatik onaylanır.
+    Supabase'de onay/ret SQL Editor'den (`supabase/admin/isletme_onay.sql`);
+    ret gerekçesi saklanmıyor, başvurana bildirim yok.
+  - Teslim doğrulama mock'ta istemcide (üyelik kontrolü yok); Supabase
+    `verify_pickup` yazıldı (7a), istemci 7b'de bağlanacak. Gelmedi yalnızca
     okumada hesaplanıyor (zamanlanmış iş yok). İşletme iptali
-    (`iptal_isletme`) arayüzü yok.
+    (`iptal_isletme`) arayüzü ve RPC'si yok.
+  - `verify_pickup` / paket kuralları: eşzamanlılık (advisory kilit, FOR
+    UPDATE) kontrol betiğinde sınanamaz. `business_rpcs_check.sql` gece
+    yarısından sonraki ilk 2 dakikada çalıştırılmamalı. Paket trigger'ı
+    istemciyi `current_user = authenticated` ile ayırt eder; service role
+    ile yazan bir Edge Function kurallardan muaf olur.
   - Uygulama modu ve işletme seçimi bellekte; birden fazla onaylı işletmede
     ilki seçilir (işletme seçici yok). Mod değiştirirken üyelik yeniden
     doğrulanmıyor (Supabase'de RLS korur). `calisan` rolü için arayüz yok.
   - İşletme modu günde 1 paket varsayar; örnek veride Moda Fırını'nın 2
     paketi olduğundan panel yalnızca en erken teslimli olanı (`bag-1`)
     gösterir. Paket başlığı kategoriden türetiliyor (`bags.baslik` formda
-    sorulmuyor). Satış başladıktan sonra fiyat/saat değişikliği
-    kısıtlanmıyor.
-  - Kazanç istemcide hesaplanıyor; gerçekte sunucu (ödeme sağlayıcısı
-    hakedişi) kaynak olmalı. IBAN'ın bankada gerçekten var olduğu ve
+    sorulmuyor). Satış başladıktan sonra fiyat/saat değişikliği mock'ta
+    kısıtlanmıyor (sunucuda GB011).
+  - Kazanç mock'ta istemcide hesaplanıyor (gelmediyi saymaz); Supabase'de
+    `business_earnings` (7a). Nihai kaynak ödeme sağlayıcısının hakedişi
+    olmalı (2. aşama). IBAN'ın bankada gerçekten var olduğu ve
     yetkili adına olduğu doğrulanmıyor (biçim + mod-97); vergi no için
     yalnızca hane sayısı (VKN/TCKN sağlama algoritması yok).
   - Takipçi sayısı mock'ta sabit (`biz-1`: 23); push bildirimi 2. aşamada.
@@ -654,8 +781,10 @@ Sıradaki adım: Supabase'e geçiş (mock repository'lerin gerçek uygulamalarla
 değiştirilmesi). Kapsam: şema ✓, RLS ✓, okuma RPC'leri ✓, auth (telefon OTP) ✓,
 paket/işletme OKUMA repository'leri ✓ (Aşama 5a), favori repository'si ✓
 (Aşama 5b), sipariş RPC'leri ✓ (Aşama 6a: `create_order`, `cancel_order`,
-`my_orders`), Supabase sipariş repository'si ✓ (6b), `verify_pickup` ve işletme
-tarafı (başvuru, üyelik, panel: TODO(asama7)), gelmedi için zamanlanmış iş (Aşama 8).
+`my_orders`), Supabase sipariş repository'si ✓ (6b), işletme RPC'leri ✓ (Aşama 7a:
+başvuru, onay/ret, panel okumaları, kazanç, paket kuralları, `verify_pickup`;
+push edilmedi), işletme tarafının Dart'a bağlanması (7b: TODO(asama7)), gelmedi
+için zamanlanmış iş (Aşama 8).
 
 ## Kod tarzı
 - `flutter analyze` uyarısız olmalı; `dart format` uygulanmış olmalı.

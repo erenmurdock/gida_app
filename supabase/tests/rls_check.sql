@@ -395,8 +395,9 @@ begin
   perform pg_temp.expect_count('çalışan: paket ekler, kalan_adet = adet olur', 'u2',
     $q$with i as (insert into public.bags (business_id, baslik, normal_fiyat, satis_fiyati, adet,
                                            teslim_baslangic, teslim_bitis)
+                  -- Bugün başlar (business_rpcs: istemci yalnızca bugüne paket açar).
                   values ({bizA}, 'Yeni paket', 100, 40, 4,
-                          now() + interval '3 hours', now() + interval '4 hours')
+                          now(), now() + interval '1 hour')
                   returning kalan_adet)
        select kalan_adet from i$q$, 4);
   perform pg_temp.expect_error('çalışan: insert''te kalan_adet gönderemez', 'u2',
