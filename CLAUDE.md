@@ -143,7 +143,10 @@ iptal_isletme|gelmedi), `odeme_yontemi` (online|teslimde), `odeme_durumu`
 - orders(id, bag_id (on delete restrict), user_id (müşteri; hesap silinince
   null — hakediş kaydı kalır), durum default odendi, odeme_yontemi default
   online, odeme_durumu not null (varsayılan yok), odeme_id null, tutar
-  numeric(10,2), commission_rate, teslim_zamani)
+  numeric(10,2), commission_rate, teslim_zamani, adet smallint > 0 default 1)
+  — `adet`: bir siparişte 1–2 paket (tek ödeme, tek teslim kodu; istemcide
+  `Order.quantity`); `tutar` = satış fiyatı × adet. Üst sınır iş kuralıdır
+  (`create_order`), CHECK değil.
   — `tutar` ve `commission_rate`: sipariş anındaki değerlerin kopyası.
   `teslim_zamani`: teslim doğrulandığı an (yalnızca ve her zaman
   `teslim_edildi`'de dolu).
@@ -234,6 +237,57 @@ beklemedeki işletmesini de gösterir); gizli sütunlar hiçbir çıktıda yok.
 - Performans notu: businesses'ta RLS olduğu için sızdırmaz olmayan PostGIS
   operatörleri GIST indeks koşulu olamayabilir; plan bags(tarih)
   indeksinden başlar. Veri büyüyünce EXPLAIN ile bakılmalı.
+
+### Sipariş RPC'leri (müşteri tarafı)
+Kaynak: `supabase/migrations/*_order_rpcs.sql`; kontrol betiği
+`supabase/tests/order_rpcs_check.sql` (aynı düzen; çok adımlı kontroller
+`expect_seq_*`). Üçü de security definer, `search_path = ''`; EXECUTE
+yalnızca authenticated (anon/PUBLIC'ten alınmış). `verify_pickup` ve işletme
+tarafı Aşama 7'de.
+
+| Ad | Parametreler | Dönüş | Ne yapar |
+|---|---|---|---|
+| `create_order` | `p_bag_id`, `p_adet` (1..2, varsayılan 1), `p_odeme_yontemi` (varsayılan online), `p_odeme_id` (online'da zorunlu, teslimde null) | sipariş uuid'i | Sıra: oturum → parametreler → paket → işletme onaylı → bugünün paketi ve şimdi < bitiş − 30 dk → kullanıcı+işletme+gün advisory xact kilidi altında iptal edilmemiş adet toplamı + p_adet ≤ 2 → atomik stok (`kalan_adet >= p_adet`) → sipariş (komisyon: şimdi < free_until ise 0, değilse işletme oranı; online → alindi, teslimde → bekliyor) → pgcrypto ile 6 haneli kod (ret örneklemesi; işletmenin o günkü aktif siparişlerinde benzersiz) |
+| `cancel_order` | `p_order_id` | void | Yalnızca sahibi; satır FOR UPDATE; aktif (odendi ve bitiş geçmemiş); şimdi ≤ başlangıç − 2 saat; `iptal_musteri`, `kalan_adet += adet`. `odeme_durumu` değişmez (online iade onaylanana kadar alindi, teslimde bekliyor) |
+| `my_orders` | `p_order_id` (null = hepsi), `p_aktif` (true = aktif, false = geçmiş, null = hepsi) | `setof order_listing` | Müşterinin TEK okuma yolu (Siparişlerim, onay ekranı, puan). Aktifler teslim başlangıcına göre, sonra geçmiş yeniden eskiye |
+
+- `order_listing`: `id, bag_id, business_id, baslik, isletme_ad, isletme_adres,
+  kategori, lat, lng, teslim_baslangic, teslim_bitis, tarih, adet, tutar,
+  birim_fiyat (tutar/adet), normal_tutar (paketin GÜNCEL normal_fiyat × adet),
+  durum, gorunen_durum, odeme_yontemi, odeme_durumu, teslim_kodu, puan,
+  olusturma_zamani, teslim_zamani`. Gizli sütun yok (commission_rate,
+  odeme_id, user_id, free_until ...).
+- `my_orders` definer'dır çünkü işletme onaydan çıkınca businesses/bags
+  RLS'i satırı gizler; müşteri yine de KENDİ geçmişini görür. Süzgeç
+  `o.user_id = auth.uid()`; işletme üyesi müşterinin kodunu buradan da göremez.
+- `gorunen_durum`: `durum = odendi` ve şimdi ≥ teslim_bitis → `gelmedi`
+  (tablo güncellenmez; zamanlanmış iş Aşama 8). İstemci bunu kullanır.
+  `cancel_order` da böyle siparişi aktif saymaz.
+- Puan verme RPC'siz: `reviews` insert (RLS: kendi `teslim_edildi`
+  siparişi). 23505 → `AlreadyRatedException`, 42501 →
+  `OrderNotRateableException`, 23514 → puan aralık dışı.
+- Hata kodları (SQLSTATE, sınıf `GA`; PostgREST `code`, HTTP 400; `detail` JSON):
+
+| Kod | Anlam | İstemci karşılığı |
+|---|---|---|
+| GA001 | oturum yok | (giriş / genel hata) |
+| GA002 | paket yok | `BagNotFoundException` |
+| GA003 | işletme onaylı değil | `BagNotFoundException` |
+| GA004 | rezervasyon kapalı (bugünün paketi değil ya da bitiş − 30 dk geçti) | `ReservationClosedException` |
+| GA005 | tükendi, `{"kalan_adet": n}` | `SoldOutException(remaining: n)` |
+| GA006 | günlük sınır, `{"onceki_adet": n}` | `LimitExceededException(alreadyOrdered: n)` |
+| GA007 | ödeme bilgisi eksik/geçersiz | (programlama hatası) |
+| GA008 | sipariş yok ya da başkasının | `OrderNotFoundException` |
+| GA009 | sipariş aktif değil | `OrderNotActiveException` |
+| GA010 | ücretsiz iptal süresi doldu | `CancellationClosedException` |
+| 22023 | adet 1..2 dışı | (programlama hatası) |
+| 42501 | anon çağırdı | (giriş) |
+
+- GÜVENLİK AÇIĞI (bilinçli, mock ödeme dönemi): `create_order` online
+  ödemede `p_odeme_id`'ye güvenir; istemci ödemeden "ödenmiş" sipariş
+  açabilir. Gerçek ödemede (2. aşama) ödeme sunucuda doğrulanmalı ve
+  `create_order`'ın EXECUTE'u authenticated'dan alınıp Edge Function /
+  webhook'a bırakılmalı.
 
 İstemci modelleri: `Business` ve `BusinessMember` (`business/domain`), `Bag` (`bag/domain`;
 `businessId` ile işletmeye bağlı, liste/detay için işletme adı, kategori,
@@ -347,7 +401,10 @@ Supabase iskeleti (yalnızca bağlantı): `supabase_flutter` ekli; `AppConfig`
 enum'lar, kısıtlar, indeksler, iki trigger). RLS politikaları ve tablo/sütun
 yetkileri yazıldı (`*_rls_policies.sql`, kontrol: `supabase/tests/rls_check.sql`);
 Okuma RPC'leri ve görünümleri yazıldı (`*_read_rpcs.sql`, kontrol:
-`supabase/tests/read_rpcs_check.sql`). Yazma RPC'leri ve örnek veri yok.
+`supabase/tests/read_rpcs_check.sql`). Sipariş RPC'leri (Aşama 6a) yazıldı
+(`*_order_rpcs.sql`: `create_order`, `cancel_order`, `my_orders`, `orders.adet`;
+kontrol: `supabase/tests/order_rpcs_check.sql`; bkz. "Sipariş RPC'leri");
+push edilip gerçek veritabanında çalıştırılmadı, Dart tarafına bağlanmadı (6b).
 Repository provider'ları: auth, kullanıcı (`users`), paket ve işletme OKUMA,
 favoriler Supabase'e bağlı (`isSupabaseModeProvider` ile seçilir); sipariş,
 ödeme ve işletme paneli hâlâ mock (aşağıya bak).
@@ -469,11 +526,19 @@ Bilinen eksikler:
   ödemede akış sunucuya taşınacak (paket ayır → iyzico/PayTR → webhook ile
   kesinleştir); şimdilik istemci "öde → sipariş oluştur → hata olursa iade"
   sırasını izliyor.
-- Supabase RPC'leri yok: `create_order`, `cancel_order`, `verify_pickup`,
-  işletme başvurusu/onayı, işletmenin müşteri adını (en az veriyle) ve
-  komisyon/ücretsiz dönem/kazanç bilgisini alacağı RPC'ler. Okuma
-  RPC'lerini paket/işletme okuması kullanıyor (Aşama 5a), favoriler tabloyu
-  doğrudan kullanıyor (5b); sipariş ve işletme tarafı hâlâ mock.
+- Supabase RPC'leri yok: `verify_pickup`, işletme başvurusu/onayı,
+  işletmenin müşteri adını (en az veriyle) ve komisyon/ücretsiz
+  dönem/kazanç bilgisini alacağı RPC'ler, gelmedi için zamanlanmış iş.
+  `create_order`/`cancel_order`/`my_orders` yazıldı (6a) ama istemci hâlâ
+  mock sipariş repository'sini kullanıyor (6b). Okuma RPC'lerini
+  paket/işletme okuması kullanıyor (Aşama 5a), favoriler tabloyu doğrudan
+  kullanıyor (5b).
+- Sipariş RPC'leri: `my_orders.normal_tutar` paketin güncel normal
+  fiyatından hesaplanır (sipariş anı kopyası değil); teslim saatleri de
+  paketten okunur (satış sonrası değişiklik kısıtlanmıyor). Eşzamanlılık
+  (advisory kilit, FOR UPDATE) kontrol betiğinde sınanamaz, iki bağlantıyla
+  elle denenmeli. İptal sınırı sunucuda `≤ başlangıç − 2 saat`, mock'ta
+  `<` (tek anlık fark). `my_orders` sayfalama yapmaz.
 - İşletme tarafı:
   - Admin paneli yok; başvurular mock'ta 1 sn sonra otomatik onaylanır,
     reddetme akışı ve komisyon oranı belirleme yok (TODO(admin)).
@@ -541,8 +606,9 @@ Bilinen eksikler:
 Sıradaki adım: Supabase'e geçiş (mock repository'lerin gerçek uygulamalarla
 değiştirilmesi). Kapsam: şema ✓, RLS ✓, okuma RPC'leri ✓, auth (telefon OTP) ✓,
 paket/işletme OKUMA repository'leri ✓ (Aşama 5a), favori repository'si ✓
-(Aşama 5b), `create_order` ve `verify_pickup` RPC'leri, gelmedi için
-zamanlanmış iş, sipariş repository'si, işletme tarafı (başvuru, üyelik, panel: TODO(asama7)).
+(Aşama 5b), sipariş RPC'leri ✓ (Aşama 6a: `create_order`, `cancel_order`,
+`my_orders`), Supabase sipariş repository'si (6b), `verify_pickup` ve işletme
+tarafı (başvuru, üyelik, panel: TODO(asama7)), gelmedi için zamanlanmış iş (Aşama 8).
 
 ## Kod tarzı
 - `flutter analyze` uyarısız olmalı; `dart format` uygulanmış olmalı.
