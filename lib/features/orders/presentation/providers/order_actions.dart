@@ -1,11 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../bag/domain/bag.dart';
 import '../../../bag/presentation/providers/bag_providers.dart';
 import '../../../favorites/presentation/providers/favorites_providers.dart';
 import '../../domain/order.dart';
-import '../../domain/order_exception.dart';
 import 'order_providers.dart';
 
 /// Ekranların çağırdığı sipariş işlemleri: ödeme + sipariş oluşturma ve
@@ -20,14 +18,15 @@ class OrderActions {
   /// Önce ödemeyi alır, sonra siparişi oluşturur. Sipariş oluşturulamazsa
   /// (ör. paket o arada tükendiyse) ödemeyi iade edip hatayı yeniden fırlatır.
   ///
+  /// İade yalnızca [OrderException] için değil HER hatada yapılır (ağ ve
+  /// beklenmedik sunucu hataları dahil): ödeme alınıp sipariş yoksa müşteri
+  /// parasız kalmasın. Yan etki: istek sunucuya ulaşıp yanıt kaybolursa sipariş
+  /// oluşmuş olabilir; bu belirsizlik gerçek ödemede sunucu tarafı akışla
+  /// (webhook) çözülecek.
+  ///
   /// Gerçek iyzico/PayTR entegrasyonunda akış sunucuya taşınır: RPC paketi
   /// ayırır, ödeme sağlayıcısı onaylayınca (webhook) sipariş kesinleşir.
   Future<Order> checkout({required Bag bag, required int quantity}) async {
-    // Supabase modunda sipariş sistemi hâlâ mock ve gerçek paket id'lerini
-    // tanımaz: ödeme alınmadan engellenir (iade gerekmesin).
-    if (_ref.read(isSupabaseModeProvider)) {
-      throw const OrderingUnavailableException();
-    }
     final payment = await _ref
         .read(paymentServiceProvider)
         .pay(bag.price * quantity);
@@ -36,7 +35,7 @@ class OrderActions {
           .read(orderRepositoryProvider)
           .createOrder(bag.id, quantity, paymentId: payment.paymentId);
       return order;
-    } on OrderException {
+    } on Object {
       await _ref.read(paymentServiceProvider).refund(payment.paymentId);
       rethrow;
     } finally {

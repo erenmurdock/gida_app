@@ -389,8 +389,8 @@ Tamamlananlar (hepsi mock veriyle çalışır; ayrıntı için ilgili feature'ı
   önbellek hatası bu yüzden önlenir; regresyon testi `bag_sale_status_test.dart`).
 - Ortak parçalar: `core/widgets/` (onay diyaloğu, boş durum, kesik çizgili çerçeve,
   form alanı), `core/map/`, `core/utils/` (formatters, geo, turkey_time, turkish_text).
-- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (290 test, auth ve Supabase eşleyici testleri dahil;
-  tüm paket ~40-75 sn).
+- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (326 test, auth ve Supabase eşleyici testleri dahil;
+  tüm paket ~110 sn, derleme dahil; 300 sn timeout yeterli).
 
 Supabase iskeleti (yalnızca bağlantı): `supabase_flutter` ekli; `AppConfig`
 (`core/config`) `DATA_SOURCE` (mock|supabase, varsayılan mock), `SUPABASE_URL`,
@@ -404,10 +404,10 @@ Okuma RPC'leri ve görünümleri yazıldı (`*_read_rpcs.sql`, kontrol:
 `supabase/tests/read_rpcs_check.sql`). Sipariş RPC'leri (Aşama 6a) yazıldı
 (`*_order_rpcs.sql`: `create_order`, `cancel_order`, `my_orders`, `orders.adet`;
 kontrol: `supabase/tests/order_rpcs_check.sql`; bkz. "Sipariş RPC'leri");
-push edilip gerçek veritabanında çalıştırılmadı, Dart tarafına bağlanmadı (6b).
+push edilip gerçek veritabanında çalıştırılmadı; Dart tarafına 6b'de bağlandı.
 Repository provider'ları: auth, kullanıcı (`users`), paket ve işletme OKUMA,
-favoriler Supabase'e bağlı (`isSupabaseModeProvider` ile seçilir); sipariş,
-ödeme ve işletme paneli hâlâ mock (aşağıya bak).
+favoriler ve müşteri sipariş akışı Supabase'e bağlı (`isSupabaseModeProvider`
+ile seçilir); ödeme ve işletme paneli hâlâ mock (aşağıya bak).
 
 Aşama 5a (paket/işletme okuma): `SupabaseBagRepository` (`nearby_bags`,
 `search_bags` RPC'leri, `bag_listings` görünümü; sütunlar açık:
@@ -421,6 +421,52 @@ yarıçap 10 km), `searchBags(filters, location:, now:)`, `getBagById` (uuid
 olmayan id → null). Mesafe hâlâ istemcide (`distanceKmProvider`).
 Henüz bağlanmamış Supabase özellikleri `SupabaseNotConnectedException`
 (`core/supabase/`) fırlatır.
+
+Aşama 6b (müşteri sipariş akışı): `SupabaseOrderRepository`
+(`orders/data/`; `orderRepositoryProvider` `isSupabaseModeProvider`'a göre
+seçer, oturum değişince yeniden kurulur).
+- `createOrder` → `create_order` (`p_adet`, `p_odeme_yontemi: 'online'`,
+  `p_odeme_id` = mock ödemenin id'si); dönen id ile `my_orders(p_order_id)`
+  çağrılıp tam `Order` okunur. `cancelOrder` → `cancel_order`, sonra aynı
+  okuma. `getActiveOrders/getPastOrders/getOrderById` → `my_orders`
+  (`p_aktif` true/false, `p_order_id`); uuid olmayan id (22P02) → `null`.
+  `rateOrder` → `reviews` insert (`order_id`, `puan`); puan aralık dışı ağa
+  çıkmadan `ArgumentError`; 23505 → `AlreadyRatedException`, 42501 →
+  `OrderNotRateableException`, 22P02 → `OrderNotFoundException`, 23514 →
+  `ArgumentError`.
+- Satır eşleme saf: `order_row_mapper.dart` (`orderFromRow`: durum için
+  `gorunen_durum`; zamanlar `timestamptzToTurkey`; kod `teslim_kodu`; puan).
+  `my_orders` müşteri adı ve komisyon döndürmez: `customerId` oturumdaki
+  kullanıcı, `customerName` boş, `commissionRate` 0 (müşteri ekranları
+  okumaz; işletme paneli 7'de kendi RPC'sini kullanacak).
+- Hata eşleme saf: `orderExceptionFromPostgrest` (GA002/GA003 →
+  `BagNotFoundException`, GA004 → `ReservationClosedException`, GA005 →
+  `SoldOutException(remaining: detail.kalan_adet)`, GA006 →
+  `LimitExceededException(alreadyOrdered: detail.onceki_adet)`, GA008 →
+  `OrderNotFoundException`, GA009 → `OrderNotActiveException`, GA010 →
+  `CancellationClosedException`). Eşlenmeyen kodlar (GA001, GA007, 22023,
+  42501, ağ) `PostgrestException` olarak yükselir; `orderErrorMessage`
+  genel mesaj verir. 22P02: `createOrder`'da `BagNotFoundException`,
+  `cancelOrder`'da `OrderNotFoundException`. `detail` eksik/bozuksa 0.
+- `OrderActions.checkout`: önce mock ödeme, sonra sipariş; sipariş HER hatada
+  (yalnızca `OrderException` değil; ağ/beklenmedik sunucu hatası dahil)
+  mock iade edilir. Ağ hatasında istek sunucuya ulaşmış olabilir (sipariş
+  oluşmuş, yanıt kaybolmuş): bu belirsizlik gerçek ödemede sunucu tarafı
+  akışla (webhook) çözülecek. Sipariş/iptal sonrası `activeOrders`,
+  `pastOrders`, paket detayı, `nearbyBags` ve favori paketleri yenilenir
+  (kalan adet hemen güncellenir).
+- İşletme tarafı Aşama 7'de: Supabase modunda `verifyPickup` ve
+  `SupabaseBusinessOrderRepository.getOrders` (kazanç/panel siparişleri)
+  `SupabaseNotConnectedException` fırlatır (artık `UnimplementedError`
+  değil). İşletme moduna Supabase'de zaten girilemiyor (işletmesiz).
+- Gerçek veritabanına karşı doğrulanmadı (testler ağsız:
+  `test/features/orders/supabase_order_repository_test.dart`, `http`
+  `MockClient`). Özellikle `create_order` dönüşünün (JSON uuid metni) ve
+  `cancel_order`'ın (void, 204) PostgREST'te beklenen biçimde döndüğü gerçek
+  istekle denenmeli.
+- Test timeout kuralı (300 sn) korundu: tüm paket ~110 sn sürüyor, kural hâlâ
+  yetiyor; yalnızca soğuk derlemede (ilk `flutter analyze` ~3 dk) sınıra
+  yaklaşılabilir.
 
 Aşama 5b (favoriler): `SupabaseFavoritesRepository` (`favorites` tablosu,
 sütunlar açık: `favoriteColumns`; `getFavorites` tek sorgu; `toggleFavorite`
@@ -462,14 +508,14 @@ Aşama 4 (telefonla giriş, OTP) yazıldı — `DATA_SOURCE=supabase` iken gerç
   günceller. Supabase modunda profilde telefon/e-posta salt okunur, "Hesabımı
   sil" "yakında"; "Çıkış yap" gerçekten çıkış yapar (mock modda yalnızca
   SnackBar).
-- GEÇİCİ DURUM (Aşama 5b sonrası): Supabase modunda giriş, profil
-  (`users.ad`), paket (yakındaki, arama, detay) ve işletme (müşteri tarafı
-  `getBusinessById`) okuması ve favoriler gerçek; sipariş/ödeme/işletme modu
-  hâlâ MOCK. Sonuçları:
-  - Rezervasyon/ödeme ENGELLİ: paket detayında "Rezerve et" ödeme panelini
-    açmaz, "Sipariş verme yakında." gösterir; `OrderActions.checkout` ödeme
-    almadan `OrderingUnavailableException` fırlatır (mock sipariş sistemi
-    uuid paket id'lerini tanımaz).
+- GEÇİCİ DURUM (Aşama 6b sonrası): Supabase modunda giriş, profil
+  (`users.ad`), paket (yakındaki, arama, detay), işletme (müşteri tarafı
+  `getBusinessById`) okuması, favoriler ve müşteri sipariş akışı (rezervasyon,
+  iptal, Siparişlerim, onay ekranı, puan) gerçek; ödeme (mock) ve işletme
+  modu hâlâ MOCK/bağlanmamış. Sonuçları:
+  - Rezervasyon Supabase modunda ÇALIŞIR (5a'daki "Sipariş verme yakında"
+    engeli ve `OrderingUnavailableException` kaldırıldı). Ödeme hâlâ
+    `MockPaymentService`; mock ödeme id'si `create_order`'a `p_odeme_id` olur.
   - İşletme modu: `SupabaseBusinessRepository.getMyBusinesses/watchMyBusinesses`
     boş döner (kullanıcı "işletmesiz"; Profil'de başvuru kartı görünür ama
     `apply` `SupabaseNotConnectedException` fırlatır); `getBusiness` ve
@@ -529,8 +575,8 @@ Bilinen eksikler:
 - Supabase RPC'leri yok: `verify_pickup`, işletme başvurusu/onayı,
   işletmenin müşteri adını (en az veriyle) ve komisyon/ücretsiz
   dönem/kazanç bilgisini alacağı RPC'ler, gelmedi için zamanlanmış iş.
-  `create_order`/`cancel_order`/`my_orders` yazıldı (6a) ama istemci hâlâ
-  mock sipariş repository'sini kullanıyor (6b). Okuma RPC'lerini
+  `create_order`/`cancel_order`/`my_orders` yazıldı (6a) ve istemci
+  `SupabaseOrderRepository` ile bağlandı (6b, aşağıya bak). Okuma RPC'lerini
   paket/işletme okuması kullanıyor (Aşama 5a), favoriler tabloyu doğrudan
   kullanıyor (5b).
 - Sipariş RPC'leri: `my_orders.normal_tutar` paketin güncel normal
@@ -559,7 +605,8 @@ Bilinen eksikler:
     yetkili adına olduğu doğrulanmıyor (biçim + mod-97); vergi no için
     yalnızca hane sayısı (VKN/TCKN sağlama algoritması yok).
   - Takipçi sayısı mock'ta sabit (`biz-1`: 23); push bildirimi 2. aşamada.
-- Siparişler yalnızca bellekte; uygulama kapanınca silinir.
+- Siparişler mock modda yalnızca bellekte; uygulama kapanınca silinir
+  (Supabase modunda kalıcı).
 - Mock modda gerçek giriş yok: tek mock kullanıcı. Mock'ta "Çıkış yap"
   yalnızca SnackBar gösterir; hesap silme yalnızca mock kullanıcıyı siler.
   Supabase modunda giriş gerçek, ama hesap silme ve telefon/e-posta
@@ -579,8 +626,8 @@ Bilinen eksikler:
   panelindeki canlı sayı her taslak değişiminde ağ isteği atar; dakika saatini
   izlemez, bu yüzden rezervasyonu kapanan paket bir sonraki sorguya kadar
   listede kalabilir). Mesafe "sınırsız" = 10 km. Arama/filtre durumu yalnızca bellekte.
-- Puan yalnızca bellekte (`Order.rating`); Supabase'de `reviews` tablosuna
-  yazılacak. Yazılı yorum 2. aşamada.
+- Puan mock modda yalnızca bellekte (`Order.rating`); Supabase modunda
+  `reviews` insert'i (6b). Yazılı yorum 2. aşamada.
 - Favoriler Supabase modunda kalıcı (`favorites`), mock modda yalnızca
   bellekte. Supabase'deki favori okuma/yazma gerçek veritabanına karşı
   doğrulanmadı (testler ağsız). "Paket çıkınca bildirim" anahtarı yalnızca
@@ -607,7 +654,7 @@ Sıradaki adım: Supabase'e geçiş (mock repository'lerin gerçek uygulamalarla
 değiştirilmesi). Kapsam: şema ✓, RLS ✓, okuma RPC'leri ✓, auth (telefon OTP) ✓,
 paket/işletme OKUMA repository'leri ✓ (Aşama 5a), favori repository'si ✓
 (Aşama 5b), sipariş RPC'leri ✓ (Aşama 6a: `create_order`, `cancel_order`,
-`my_orders`), Supabase sipariş repository'si (6b), `verify_pickup` ve işletme
+`my_orders`), Supabase sipariş repository'si ✓ (6b), `verify_pickup` ve işletme
 tarafı (başvuru, üyelik, panel: TODO(asama7)), gelmedi için zamanlanmış iş (Aşama 8).
 
 ## Kod tarzı

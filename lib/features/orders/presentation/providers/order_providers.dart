@@ -1,16 +1,24 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/supabase/supabase_providers.dart';
 import '../../../../core/utils/clock.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../bag/presentation/providers/bag_providers.dart';
 import '../../../business/presentation/providers/business_providers.dart';
 import '../../data/mock_order_repository.dart';
 import '../../data/mock_payment_service.dart';
 import '../../data/order_repository.dart';
 import '../../data/payment_service.dart';
+import '../../data/supabase_order_repository.dart';
 import '../../domain/order.dart';
 
-/// Siparişlerin kaynağı. Supabase'e geçişte yalnızca burası değişir.
+/// Siparişlerin kaynağı: `DATA_SOURCE=supabase` iken RPC'ler (`create_order`,
+/// `cancel_order`, `my_orders`), yoksa mock. Oturum değişince yeniden kurulur.
 final orderRepositoryProvider = Provider<OrderRepository>((ref) {
+  if (ref.watch(isSupabaseModeProvider)) {
+    ref.watch(authUserProvider);
+    return SupabaseOrderRepository(ref.watch(supabaseClientProvider));
+  }
   final clock = ref.watch(clockProvider);
   final businesses = ref.watch(mockBusinessRepositoryProvider);
   return MockOrderRepository(

@@ -11,6 +11,7 @@ import '../../data/business_bag_repository.dart';
 import '../../data/business_order_repository.dart';
 import '../../data/mock_business_bag_repository.dart';
 import '../../data/mock_business_order_repository.dart';
+import '../../data/supabase_business_order_repository.dart';
 import '../../domain/bag_draft.dart';
 import '../../domain/business.dart';
 import '../../domain/business_stats.dart';
@@ -33,7 +34,8 @@ final businessOrderRepositoryProvider = Provider<BusinessOrderRepository>((
   if (orders is MockOrderRepository) {
     return MockBusinessOrderRepository(orders: orders);
   }
-  throw UnimplementedError('Supabase işletme siparişleri henüz yok.');
+  // Supabase modu: Aşama 7'ye kadar açık "henüz bağlanmadı" hatası.
+  return const SupabaseBusinessOrderRepository();
 });
 
 /// İşletme modundaki işletmenin id'si.

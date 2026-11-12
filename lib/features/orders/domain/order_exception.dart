@@ -5,12 +5,6 @@ sealed class OrderException implements Exception {
   const OrderException();
 }
 
-/// Sipariş verme bu veri kaynağında henüz yok (Supabase modunda sipariş
-/// RPC'leri yazılana kadar).
-final class OrderingUnavailableException extends OrderException {
-  const OrderingUnavailableException();
-}
-
 /// Paket bulunamadı veya satıştan kaldırıldı.
 final class BagNotFoundException extends OrderException {
   const BagNotFoundException();
