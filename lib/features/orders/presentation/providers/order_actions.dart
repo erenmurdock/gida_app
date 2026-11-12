@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../bag/domain/bag.dart';
 import '../../../bag/presentation/providers/bag_providers.dart';
 import '../../domain/order.dart';
@@ -21,6 +22,11 @@ class OrderActions {
   /// Gerçek iyzico/PayTR entegrasyonunda akış sunucuya taşınır: RPC paketi
   /// ayırır, ödeme sağlayıcısı onaylayınca (webhook) sipariş kesinleşir.
   Future<Order> checkout({required Bag bag, required int quantity}) async {
+    // Supabase modunda sipariş sistemi hâlâ mock ve gerçek paket id'lerini
+    // tanımaz: ödeme alınmadan engellenir (iade gerekmesin).
+    if (_ref.read(isSupabaseModeProvider)) {
+      throw const OrderingUnavailableException();
+    }
     final payment = await _ref
         .read(paymentServiceProvider)
         .pay(bag.price * quantity);

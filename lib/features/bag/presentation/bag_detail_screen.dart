@@ -9,7 +9,9 @@ import '../../../core/utils/clock.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/map_launcher.dart';
 import '../../../core/widgets/error_retry.dart';
+import '../../auth/presentation/providers/auth_providers.dart';
 import '../../orders/presentation/checkout_sheet.dart';
+import '../../orders/presentation/order_error_message.dart';
 import '../domain/bag.dart';
 import 'providers/bag_providers.dart';
 import 'widgets/bag_contents_section.dart';
@@ -52,6 +54,7 @@ class BagDetailScreen extends ConsumerWidget {
                 bag: bag,
                 now: ref.watch(minuteClockProvider),
                 distanceKm: ref.watch(distanceKmProvider(bag.location)),
+                orderingAvailable: !ref.watch(isSupabaseModeProvider),
               ),
       ),
     );
@@ -63,11 +66,15 @@ class _BagDetailView extends StatelessWidget {
     required this.bag,
     required this.now,
     required this.distanceKm,
+    required this.orderingAvailable,
   });
 
   final Bag bag;
   final DateTime now;
   final double distanceKm;
+
+  /// Supabase modunda sipariş sistemi henüz yok; rezerve edilemez.
+  final bool orderingAvailable;
 
   void _showComingSoon(BuildContext context) {
     ScaffoldMessenger.of(context)
@@ -77,6 +84,12 @@ class _BagDetailView extends StatelessWidget {
 
   /// Ödeme özetini açar; sipariş oluşursa detayın yerine onay ekranı gelir.
   Future<void> _reserve(BuildContext context) async {
+    if (!orderingAvailable) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text(orderingSoonMessage)));
+      return;
+    }
     final order = await showCheckoutSheet(context, bag: bag);
     if (order != null && context.mounted) {
       context.pushReplacement(AppRoutes.order(order.id));

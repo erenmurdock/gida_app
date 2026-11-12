@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/utils/clock.dart';
 import '../../../profile/presentation/providers/user_providers.dart';
 import '../../data/business_repository.dart';
+import '../../../../core/supabase/supabase_providers.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../data/mock_business_repository.dart';
+import '../../data/supabase_business_repository.dart';
 import '../../domain/business.dart';
 import '../../domain/business_member.dart';
 
@@ -13,9 +16,12 @@ final mockBusinessRepositoryProvider = Provider<MockBusinessRepository>(
   (ref) => MockBusinessRepository(clock: ref.watch(clockProvider)),
 );
 
-/// İşletme verisinin kaynağı. Supabase'e geçişte yalnızca burası değişir.
+/// İşletme verisinin kaynağı: Supabase modunda yalnızca müşteri tarafı okuma
+/// gerçek (`business_listings`); üyelik/başvuru henüz bağlı değil.
 final businessRepositoryProvider = Provider<BusinessRepository>(
-  (ref) => ref.watch(mockBusinessRepositoryProvider),
+  (ref) => ref.watch(isSupabaseModeProvider)
+      ? SupabaseBusinessRepository(ref.watch(supabaseClientProvider))
+      : ref.watch(mockBusinessRepositoryProvider),
 );
 
 /// Tek işletme (önbellekte kalır; favoriden çıkarıp geri alınca beklenmez).

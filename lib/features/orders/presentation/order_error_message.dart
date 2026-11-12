@@ -2,6 +2,9 @@ import '../domain/order.dart';
 import '../domain/order_exception.dart';
 import '../domain/payment.dart';
 
+/// Supabase modunda rezervasyon/ödeme engellendiğinde gösterilen mesaj.
+const orderingSoonMessage = 'Sipariş verme yakında.';
+
 /// Sipariş/ödeme hatalarının kullanıcıya gösterilen Türkçe karşılığı.
 String orderErrorMessage(Object error) => switch (error) {
   SoldOutException(remaining: 0) => 'Üzgünüz, son paket az önce satıldı.',
@@ -20,6 +23,7 @@ String orderErrorMessage(Object error) => switch (error) {
   LimitExceededException(:final alreadyOrdered) =>
     'Bu işletmeden bugün $alreadyOrdered paket aldın; en fazla '
         '${Order.maxPerBusinessPerDay - alreadyOrdered} paket daha alabilirsin.',
+  OrderingUnavailableException() => orderingSoonMessage,
   BagNotFoundException() => 'Bu paket artık satışta değil.',
   CancellationClosedException() =>
     'Ücretsiz iptal süresi doldu; sipariş iptal edilemiyor.',

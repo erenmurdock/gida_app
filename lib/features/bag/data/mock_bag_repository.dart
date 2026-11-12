@@ -1,5 +1,8 @@
 import '../../business/data/mock_businesses.dart';
 import '../../business/domain/business.dart';
+import '../../search/domain/bag_search.dart' as local_search;
+import '../../search/domain/search_filters.dart';
+import '../../../core/utils/geo.dart';
 import '../../../core/utils/turkey_time.dart';
 import '../domain/bag.dart';
 import 'bag_repository.dart';
@@ -291,9 +294,19 @@ class MockBagRepository implements BagRepository {
   }
 
   @override
-  Future<List<Bag>> getNearbyBags() async {
+  Future<List<Bag>> getNearbyBags({GeoPoint? location}) async {
     await Future<void>.delayed(delay);
     return _currentBags();
+  }
+
+  @override
+  Future<List<Bag>> searchBags(
+    SearchFilters filters, {
+    required GeoPoint location,
+    required DateTime now,
+  }) async {
+    final bags = await getNearbyBags();
+    return local_search.searchBags(bags, filters, now: now, location: location);
   }
 
   @override

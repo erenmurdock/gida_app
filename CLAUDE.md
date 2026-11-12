@@ -348,8 +348,22 @@ enum'lar, kısıtlar, indeksler, iki trigger). RLS politikaları ve tablo/sütun
 yetkileri yazıldı (`*_rls_policies.sql`, kontrol: `supabase/tests/rls_check.sql`);
 Okuma RPC'leri ve görünümleri yazıldı (`*_read_rpcs.sql`, kontrol:
 `supabase/tests/read_rpcs_check.sql`). Yazma RPC'leri ve örnek veri yok.
-Repository provider'ları (paket, işletme, sipariş, favori, ödeme) hâlâ mock;
-yalnızca auth ve kullanıcı (`users`) Supabase'e bağlandı (aşağıya bak).
+Repository provider'ları: auth, kullanıcı (`users`), paket ve işletme OKUMA
+Supabase'e bağlı (`isSupabaseModeProvider` ile seçilir); sipariş, favori,
+ödeme ve işletme paneli hâlâ mock (aşağıya bak).
+
+Aşama 5a (paket/işletme okuma): `SupabaseBagRepository` (`nearby_bags`,
+`search_bags` RPC'leri, `bag_listings` görünümü; sütunlar açık:
+`bagListingColumns`), `SupabaseBusinessRepository` (`business_listings`).
+Saf eşleyiciler `bag/data/bag_row_mapper.dart` (`bagFromRow`,
+`timestamptzToTurkey`: timestamptz → `toTurkeyTime`, cihaz saat dilimine
+bağlı `.toLocal()` KULLANILMAZ), `bag/data/search_rpc_params.dart`
+(`SearchFilters` → RPC parametreleri) ve `business/data/business_row_mapper.dart`.
+`BagRepository`: `getNearbyBags({GeoPoint? location})` (Supabase'de zorunlu,
+yarıçap 10 km), `searchBags(filters, location:, now:)`, `getBagById` (uuid
+olmayan id → null). Mesafe hâlâ istemcide (`distanceKmProvider`).
+Henüz bağlanmamış Supabase özellikleri `SupabaseNotConnectedException`
+(`core/supabase/`) fırlatır.
 
 Aşama 4 (telefonla giriş, OTP) yazıldı — `DATA_SOURCE=supabase` iken gerçek:
 - `features/auth/`: `AuthRepository` (soyut: `currentUser` senkron,
@@ -373,11 +387,25 @@ Aşama 4 (telefonla giriş, OTP) yazıldı — `DATA_SOURCE=supabase` iken gerç
   günceller. Supabase modunda profilde telefon/e-posta salt okunur, "Hesabımı
   sil" "yakında"; "Çıkış yap" gerçekten çıkış yapar (mock modda yalnızca
   SnackBar).
-- GEÇİCİ DURUM: Supabase modunda giriş ve profil (`users.ad`) gerçek, paket/
-  işletme/sipariş/favori/ödeme hâlâ MOCK. Mock verideki `user-1` ve Moda
-  Fırını sahipliği gerçek kullanıcıyla eşleşmez (gerçek kullanıcı mock
-  siparişlerini/işletmesini görmez; `make_owner_dev.sql` yalnızca veritabanını
-  etkiler). Bu repository'ler Supabase'e geçince biter.
+- GEÇİCİ DURUM (Aşama 5a sonrası): Supabase modunda giriş, profil
+  (`users.ad`), paket (yakındaki, arama, detay) ve işletme (müşteri tarafı
+  `getBusinessById`) okuması gerçek; sipariş/ödeme/favori/işletme modu hâlâ
+  MOCK. Sonuçları:
+  - Rezervasyon/ödeme ENGELLİ: paket detayında "Rezerve et" ödeme panelini
+    açmaz, "Sipariş verme yakında." gösterir; `OrderActions.checkout` ödeme
+    almadan `OrderingUnavailableException` fırlatır (mock sipariş sistemi
+    uuid paket id'lerini tanımaz).
+  - Favoriler mock (`biz-N` id'leri): `business_listings` uuid olmayan id'yi
+    bulamaz (`22P02` → null), kart atlanır; çökme yok ama gerçek işletmeler
+    favorilenirse bellekte tutulur ve uygulama kapanınca silinir.
+  - İşletme modu: `SupabaseBusinessRepository.getMyBusinesses/watchMyBusinesses`
+    boş döner (kullanıcı "işletmesiz"; Profil'de başvuru kartı görünür ama
+    `apply` `SupabaseNotConnectedException` fırlatır); `getBusiness` ve
+    `getNotifyFollowerCount` da aynı hatayı fırlatır (TODO(asama7)).
+  - Mock verideki `user-1` ve Moda Fırını sahipliği gerçek kullanıcıyla
+    eşleşmez (`make_owner_dev.sql` yalnızca veritabanını etkiler).
+  - Paket/işletme okuması gerçek Supabase'e karşı çalıştırılıp doğrulanmadı
+    (testler ağsız: satır→model eşleyiciler, RPC parametreleri).
 - Ön koşul (kodla çözülmez): Supabase Dashboard → Authentication → Phone'da SMS
   sağlayıcısı (Twilio vb.) açılmalı ya da geliştirmede test numarası/OTP
   tanımlanmalı; `config.toml`'da `[auth.sms] enabled = false`.
@@ -429,7 +457,8 @@ Bilinen eksikler:
 - Supabase RPC'leri yok: `create_order`, `cancel_order`, `verify_pickup`,
   işletme başvurusu/onayı, işletmenin müşteri adını (en az veriyle) ve
   komisyon/ücretsiz dönem/kazanç bilgisini alacağı RPC'ler. Okuma
-  RPC'leri/görünümleri var ama Dart tarafı henüz onları kullanmıyor.
+  RPC'lerini paket/işletme okuması kullanıyor (Aşama 5a); sipariş, favori,
+  işletme tarafı hâlâ mock.
 - İşletme tarafı:
   - Admin paneli yok; başvurular mock'ta 1 sn sonra otomatik onaylanır,
     reddetme akışı ve komisyon oranı belirleme yok (TODO(admin)).
@@ -464,10 +493,15 @@ Bilinen eksikler:
   Bildirim tercihleri push gönderimine bağlı değil (2. aşama).
 - "Kart ekle" ve ödeme yöntemi "Değiştir" işlevsiz ("Yakında"). KVKK ve
   kullanım koşulları metni taslak; yayın öncesi hukuki metin gerekli.
-- Arama istemcide süzülüyor; sunucu karşılığı `search_bags` hazır, Dart
-  tarafı bağlanmadı. Favoriler bugünkü paketleri `nearbyBagsProvider`'dan
-  aldığı için yarıçap dışındaki favorinin paketi görünmüyor (Supabase'de
-  `bag_listings` ile çözülecek). Arama/filtre durumu yalnızca bellekte.
+- Arama: mock modda istemcide süzülür (`searchBags` saf fonksiyonu,
+  `nearbyBagsProvider` üstünde); Supabase modunda `search_bags` RPC'siyle
+  sunucuda süzülür (`searchPreviewProvider` → `_serverSearchProvider`; filtre
+  panelindeki canlı sayı her taslak değişiminde ağ isteği atar; dakika saatini
+  izlemez, bu yüzden rezervasyonu kapanan paket bir sonraki sorguya kadar
+  listede kalabilir). Mesafe "sınırsız" = 10 km. Favoriler bugünkü paketleri
+  `nearbyBagsProvider`'dan aldığı için yarıçap (10 km) dışındaki favorinin
+  paketi görünmüyor (`bag_listings` ile çözülecek). Arama/filtre durumu
+  yalnızca bellekte.
 - Puan yalnızca bellekte (`Order.rating`); Supabase'de `reviews` tablosuna
   yazılacak. Yazılı yorum 2. aşamada.
 - Favoriler ve bildirim tercihleri yalnızca bellekte; uygulama kapanınca
@@ -490,8 +524,9 @@ Bilinen eksikler:
 
 Sıradaki adım: Supabase'e geçiş (mock repository'lerin gerçek uygulamalarla
 değiştirilmesi). Kapsam: şema ✓, RLS ✓, okuma RPC'leri ✓, auth (telefon OTP) ✓,
-`create_order` ve `verify_pickup` RPC'leri, gelmedi için zamanlanmış iş, paket/
-işletme/sipariş/favori repository'leri.
+paket/işletme OKUMA repository'leri ✓ (Aşama 5a), `create_order` ve
+`verify_pickup` RPC'leri, gelmedi için zamanlanmış iş, sipariş/favori
+repository'leri, işletme tarafı (başvuru, üyelik, panel: TODO(asama7)).
 
 ## Kod tarzı
 - `flutter analyze` uyarısız olmalı; `dart format` uygulanmış olmalı.

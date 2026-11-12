@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../profile/presentation/providers/location_preference_providers.dart';
 import '../../../../core/utils/clock.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../bag/domain/bag.dart';
 import '../../../bag/domain/bag_category.dart';
 import '../../../bag/presentation/providers/bag_providers.dart';
@@ -53,12 +54,36 @@ class SearchFiltersNotifier extends Notifier<SearchFilters> {
 /// Verilen filtrelere göre sonuçlar (filtre panelindeki canlı sayı için de).
 final searchPreviewProvider = Provider.autoDispose
     .family<AsyncValue<List<Bag>>, SearchFilters>((ref, filters) {
+      // Supabase: süzme ve sıralama sunucuda (`search_bags`), istemcide ikinci
+      // süzme yok.
+      if (ref.watch(isSupabaseModeProvider)) {
+        return ref.watch(_serverSearchProvider(filters));
+      }
+      // Mock: davranış aynen korunur (yakındaki paketler üzerinde istemci
+      // süzmesi, dakikada bir yenilenir).
       final now = ref.watch(minuteClockProvider);
       final location = ref.watch(activeLocationProvider);
       return ref
           .watch(nearbyBagsProvider)
           .whenData(
             (bags) => searchBags(bags, filters, now: now, location: location),
+          );
+    });
+
+/// Sunucu araması. Dakika saatini İZLEMEZ (her dakika ağ isteği + yükleniyor
+/// titremesi olmasın); sonuçlar filtre, konum ve gün değişince ya da ekran
+/// yenilenince güncellenir. Sunucu kendi saatiyle yalnızca rezerve
+/// edilebilenleri döndürür.
+final _serverSearchProvider = FutureProvider.autoDispose
+    .family<List<Bag>, SearchFilters>((ref, filters) {
+      ref.watch(currentDayProvider);
+      final location = ref.watch(activeLocationProvider);
+      return ref
+          .watch(bagRepositoryProvider)
+          .searchBags(
+            filters,
+            location: location,
+            now: ref.read(clockProvider)(),
           );
     });
 
