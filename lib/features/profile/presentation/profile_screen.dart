@@ -6,6 +6,7 @@ import '../../../core/router/app_router.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/error_retry.dart';
+import '../../auth/presentation/providers/auth_providers.dart';
 import '../../orders/presentation/providers/order_providers.dart';
 import 'providers/location_preference_providers.dart';
 import 'providers/user_providers.dart';
@@ -54,7 +55,7 @@ class _ProfileBody extends ConsumerWidget {
 
   final Widget header;
 
-  Future<void> _signOut(BuildContext context) async {
+  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Çıkış yapılsın mı?',
@@ -65,15 +66,22 @@ class _ProfileBody extends ConsumerWidget {
       destructive: true,
     );
     if (!confirmed || !context.mounted) return;
-    // TODO(auth): Supabase Auth gelince `currentUserProvider.signOut` çağrılıp
-    // giriş ekranına yönlendirilecek.
-    ScaffoldMessenger.of(context)
+    final messenger = ScaffoldMessenger.of(context);
+    void showMessage(String message) => messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Giriş özelliği henüz yok; çıkış yakında eklenecek.'),
-        ),
-      );
+      ..showSnackBar(SnackBar(content: Text(message)));
+
+    if (!ref.read(isSupabaseModeProvider)) {
+      // Mock modda tek sabit kullanıcı vardır; oturum kapatılmaz.
+      showMessage('Giriş özelliği henüz yok; çıkış yakında eklenecek.');
+      return;
+    }
+    try {
+      // Oturum kapanınca router giriş ekranına yönlendirir.
+      await ref.read(authRepositoryProvider).signOut();
+    } on Object {
+      showMessage('Çıkış yapılamadı. Tekrar dene.');
+    }
   }
 
   @override
@@ -135,7 +143,7 @@ class _ProfileBody extends ConsumerWidget {
         const SizedBox(height: 20),
         DangerTextButton(
           label: 'Çıkış yap',
-          onPressed: () => _signOut(context),
+          onPressed: () => _signOut(context, ref),
         ),
       ],
     );
@@ -153,7 +161,7 @@ class _SignedOut extends StatelessWidget {
         child: EmptyState(
           icon: Icons.person_off_outlined,
           title: 'Oturum açık değil',
-          message: 'Giriş yapma özelliği yakında eklenecek.',
+          message: 'Devam etmek için giriş yapman gerekiyor.',
         ),
       ),
     );

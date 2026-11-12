@@ -1,12 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/supabase/supabase_providers.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../data/mock_user_repository.dart';
+import '../../data/supabase_user_repository.dart';
 import '../../data/user_repository.dart';
 import '../../domain/app_user.dart';
 
-/// Hesap verisinin kaynağı. Supabase Auth'a geçişte yalnızca burası değişir.
+/// Hesap verisinin kaynağı: Supabase modunda `users` tablosu, değilse mock.
 final userRepositoryProvider = Provider<UserRepository>(
-  (ref) => MockUserRepository(),
+  (ref) => ref.watch(isSupabaseModeProvider)
+      ? SupabaseUserRepository(ref.watch(supabaseClientProvider))
+      : MockUserRepository(),
 );
 
 /// Oturum açmış kullanıcı; oturum yoksa `null`.
@@ -18,8 +23,11 @@ class CurrentUser extends AsyncNotifier<AppUser?> {
   UserRepository get _repository => ref.read(userRepositoryProvider);
 
   @override
-  Future<AppUser?> build() =>
-      ref.watch(userRepositoryProvider).getCurrentUser();
+  Future<AppUser?> build() {
+    // Giriş/çıkışta (kimlik değişince) profil yeniden okunur.
+    ref.watch(authUserProvider.select((user) => user?.id));
+    return ref.watch(userRepositoryProvider).getCurrentUser();
+  }
 
   /// Hata olursa fırlatır; durum değişmez.
   Future<void> updateProfile({

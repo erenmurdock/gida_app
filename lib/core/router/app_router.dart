@@ -2,6 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/auth/presentation/auth_loading_screen.dart';
+import '../../features/auth/presentation/code_screen.dart';
+import '../../features/auth/presentation/name_screen.dart';
+import '../../features/auth/presentation/phone_screen.dart';
+import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/bag/presentation/bag_detail_screen.dart';
 import '../../features/business/presentation/bag_form_screen.dart';
 import '../../features/business/presentation/business_application_screen.dart';
@@ -19,6 +24,7 @@ import '../../features/profile/presentation/notification_settings_screen.dart';
 import '../../features/profile/presentation/payment_methods_screen.dart';
 import '../../features/profile/presentation/personal_info_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/profile/presentation/providers/user_providers.dart';
 import '../../features/search/presentation/search_screen.dart';
 import '../widgets/main_shell.dart';
 
@@ -56,28 +62,84 @@ abstract final class AppRoutes {
 
   /// Teslim et · QR okut (kamera + elle kod girişi).
   static const businessScan = '/business/scan';
+
+  /// Giriş akışı (yalnızca Supabase modunda oturum yoksa): telefon → kod → ad.
+  static const login = '/giris';
+  static const loginCode = '/giris/kod';
+  static const loginName = '/giris/ad';
+
+  /// Oturum açıkken profil (ad) okunurken bekleme ekranı.
+  static const authLoading = '/yukleniyor';
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  // Mod değişince yönlendirme yeniden değerlendirilir; router yeniden
-  // oluşturulmaz (gezinme geçmişi korunur).
-  final mode = ValueNotifier(ref.read(appModeProvider));
+  // Mod, oturum veya profil (ad) değişince yönlendirme yeniden değerlendirilir;
+  // router yeniden oluşturulmaz (gezinme geçmişi korunur).
+  final refresh = ValueNotifier(0);
+  void bump(Object? previous, Object? next) => refresh.value++;
   ref
-    ..listen(appModeProvider, (_, next) => mode.value = next)
-    ..onDispose(mode.dispose);
+    ..listen(appModeProvider, bump)
+    ..listen(authUserProvider, (previous, next) {
+      // Çıkışta işletme modu açık kalmasın.
+      if (next == null) ref.read(appModeProvider.notifier).switchToCustomer();
+      bump(previous, next);
+    })
+    ..listen(currentUserProvider, bump)
+    ..onDispose(refresh.dispose);
+
+  String? authRedirect(String path) {
+    final inLogin = path == AppRoutes.login || path.startsWith('/giris/');
+    if (ref.read(authUserProvider) == null) {
+      return inLogin ? null : AppRoutes.login;
+    }
+    final profile = ref.read(currentUserProvider);
+    if (!profile.hasValue) {
+      // Profil okunurken (yalnızca gerçek modda) bekle; hata olursa geç.
+      if (profile.isLoading && ref.read(isSupabaseModeProvider)) {
+        return path == AppRoutes.authLoading ? null : AppRoutes.authLoading;
+      }
+    } else if ((profile.value?.fullName ?? 'ad').trim().isEmpty) {
+      return path == AppRoutes.loginName ? null : AppRoutes.loginName;
+    }
+    if (inLogin || path == AppRoutes.authLoading) return AppRoutes.discover;
+    return null;
+  }
 
   return GoRouter(
     initialLocation: AppRoutes.discover,
-    refreshListenable: mode,
+    refreshListenable: refresh,
     redirect: (context, state) {
+      final path = state.uri.path;
+      final redirectToAuth = authRedirect(path);
+      if (redirectToAuth != null) return redirectToAuth;
+      final mode = ref.read(appModeProvider);
       final inBusiness =
-          state.uri.path == AppRoutes.business ||
-          state.uri.path.startsWith('${AppRoutes.business}/');
-      if (mode.value.isBusiness && !inBusiness) return AppRoutes.business;
-      if (!mode.value.isBusiness && inBusiness) return AppRoutes.profile;
+          path == AppRoutes.business ||
+          path.startsWith('${AppRoutes.business}/');
+      if (mode.isBusiness && !inBusiness) return AppRoutes.business;
+      if (!mode.isBusiness && inBusiness) return AppRoutes.profile;
       return null;
     },
     routes: [
+      GoRoute(
+        path: AppRoutes.login,
+        builder: (context, state) => const PhoneScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.loginCode,
+        // Telefon `extra` ile gelir; yoksa (ör. uygulama yeniden açıldı) başa.
+        redirect: (context, state) =>
+            state.extra is String ? null : AppRoutes.login,
+        builder: (context, state) => CodeScreen(phone: state.extra! as String),
+      ),
+      GoRoute(
+        path: AppRoutes.loginName,
+        builder: (context, state) => const NameScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.authLoading,
+        builder: (context, state) => const AuthLoadingScreen(),
+      ),
       GoRoute(
         path: AppRoutes.business,
         builder: (context, state) => const BusinessPanelScreen(),

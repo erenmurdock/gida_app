@@ -335,7 +335,7 @@ Tamamlananlar (hepsi mock veriyle çalışır; ayrıntı için ilgili feature'ı
   önbellek hatası bu yüzden önlenir; regresyon testi `bag_sale_status_test.dart`).
 - Ortak parçalar: `core/widgets/` (onay diyaloğu, boş durum, kesik çizgili çerçeve,
   form alanı), `core/map/`, `core/utils/` (formatters, geo, turkey_time, turkish_text).
-- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (217 test;
+- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (217 test + auth testleri;
   tüm paket ~40-75 sn).
 
 Supabase iskeleti (yalnızca bağlantı): `supabase_flutter` ekli; `AppConfig`
@@ -348,8 +348,39 @@ enum'lar, kısıtlar, indeksler, iki trigger). RLS politikaları ve tablo/sütun
 yetkileri yazıldı (`*_rls_policies.sql`, kontrol: `supabase/tests/rls_check.sql`);
 Okuma RPC'leri ve görünümleri yazıldı (`*_read_rpcs.sql`, kontrol:
 `supabase/tests/read_rpcs_check.sql`). Yazma RPC'leri ve örnek veri yok.
-Repository provider'ları hâlâ mock; auth ve
-Supabase repository'si yok.
+Repository provider'ları (paket, işletme, sipariş, favori, ödeme) hâlâ mock;
+yalnızca auth ve kullanıcı (`users`) Supabase'e bağlandı (aşağıya bak).
+
+Aşama 4 (telefonla giriş, OTP) yazıldı — `DATA_SOURCE=supabase` iken gerçek:
+- `features/auth/`: `AuthRepository` (soyut: `currentUser` senkron,
+  `authStateChanges`, `sendOtp(e164)`, `verifyOtp`, `signOut`; hatalar
+  `AuthFailure`), `MockAuthRepository` (hep `user-1` ile girişli, çıkış etkisiz),
+  `SupabaseAuthRepository` (`signInWithOtp`, `verifyOTP` type sms; açılışta
+  kalıcı oturum senkron okunur). `authRepositoryProvider` `dataSourceProvider`'a
+  göre seçer; `authUserProvider` kimliği tutar. Kimlik sınıfı `SignedInUser`
+  (`AuthUser` supabase_flutter ile çakışır).
+- Akış: `/giris` (telefon, +90 sabit, `5XX XXX XX XX`, Supabase'e E.164
+  `+905...`) → `/giris/kod` (6 hane, 60 sn yeniden gönderme, Türkçe hata
+  mesajları) → `/giris/ad` (yalnızca `users.ad` boşsa). Telefon biçimi
+  yardımcıları `core/utils/phone_number.dart` (`PhoneNumber`); Supabase telefonu
+  '+' olmadan saklar, gösterimde `PhoneNumber.display`.
+- Router redirect (`app_router.dart`): oturum yok → `/giris`; oturum var →
+  giriş ekranlarından uygulamaya; ad boş → `/giris/ad`; Supabase modunda profil
+  okunurken `/yukleniyor`. Mod, oturum ve profil değişince router yenilenir;
+  çıkışta uygulama modu müşteriye döner. Mock modda redirect hiçbir şey
+  yapmaz (hep girişli, ad dolu).
+- `SupabaseUserRepository`: kendi `users` satırını okur, yalnızca `ad`'ı
+  günceller. Supabase modunda profilde telefon/e-posta salt okunur, "Hesabımı
+  sil" "yakında"; "Çıkış yap" gerçekten çıkış yapar (mock modda yalnızca
+  SnackBar).
+- GEÇİCİ DURUM: Supabase modunda giriş ve profil (`users.ad`) gerçek, paket/
+  işletme/sipariş/favori/ödeme hâlâ MOCK. Mock verideki `user-1` ve Moda
+  Fırını sahipliği gerçek kullanıcıyla eşleşmez (gerçek kullanıcı mock
+  siparişlerini/işletmesini görmez; `make_owner_dev.sql` yalnızca veritabanını
+  etkiler). Bu repository'ler Supabase'e geçince biter.
+- Ön koşul (kodla çözülmez): Supabase Dashboard → Authentication → Phone'da SMS
+  sağlayıcısı (Twilio vb.) açılmalı ya da geliştirmede test numarası/OTP
+  tanımlanmalı; `config.toml`'da `[auth.sms] enabled = false`.
 
 Android derleme notu: `compileSdk` 37 kullanılıyor; `android/gradle.properties`
 içinde `-Xmx4G` (Gradle JVM belleği) ayarlı. Bu ikisini düşürme.
@@ -420,11 +451,15 @@ Bilinen eksikler:
     yalnızca hane sayısı (VKN/TCKN sağlama algoritması yok).
   - Takipçi sayısı mock'ta sabit (`biz-1`: 23); push bildirimi 2. aşamada.
 - Siparişler yalnızca bellekte; uygulama kapanınca silinir.
-- Gerçek giriş yok: tek mock kullanıcı. "Çıkış yap" yalnızca SnackBar
-  gösterir; hesap silme yalnızca mock kullanıcıyı siler (siparişler,
-  favoriler, tercihler bellekte kalır). Supabase'de silme bir Edge Function
-  ile kullanıcıyı ve ilişkili verileri silmeli. Profil güncellemesinde
-  e-posta/telefon doğrulaması (doğrulama e-postası/SMS) yok.
+- Mock modda gerçek giriş yok: tek mock kullanıcı. Mock'ta "Çıkış yap"
+  yalnızca SnackBar gösterir; hesap silme yalnızca mock kullanıcıyı siler.
+  Supabase modunda giriş gerçek, ama hesap silme ve telefon/e-posta
+  değiştirme yok ("Yakında"): silme bir Edge Function ile kullanıcıyı ve
+  ilişkili verileri silmeli; telefon değişikliği SMS, e-posta değişikliği
+  doğrulama e-postası ister ve `auth.users` → `public.users` senkronu
+  (şu an yok) gerekir. Supabase yanlış ve süresi geçmiş SMS kodu için aynı
+  hatayı (`otp_expired`) döndürür; ekranda tek mesajla anlatılır. Giriş
+  gerçek cihazda ve gerçek SMS ile doğrulanmadı.
 - Profil bilgileri, bildirim tercihleri ve konum tercihi yalnızca bellekte.
   Bildirim tercihleri push gönderimine bağlı değil (2. aşama).
 - "Kart ekle" ve ödeme yöntemi "Değiştir" işlevsiz ("Yakında"). KVKK ve
@@ -453,9 +488,10 @@ Bilinen eksikler:
   ayarlanmadı; yalnızca `openAppSettings` kullanılıyor), konum izni, harita karoları ve konum seçme iğnesi gerçek
   cihazda doğrulanmadı.
 
-Sıradaki adım: Supabase'e geçiş (veritabanı, auth, mock repository'lerin gerçek
-uygulamalarla değiştirilmesi). Kapsam: şema ✓, RLS ✓, okuma RPC'leri ✓, `create_order` ve
-`verify_pickup` RPC'leri, gelmedi için zamanlanmış iş.
+Sıradaki adım: Supabase'e geçiş (mock repository'lerin gerçek uygulamalarla
+değiştirilmesi). Kapsam: şema ✓, RLS ✓, okuma RPC'leri ✓, auth (telefon OTP) ✓,
+`create_order` ve `verify_pickup` RPC'leri, gelmedi için zamanlanmış iş, paket/
+işletme/sipariş/favori repository'leri.
 
 ## Kod tarzı
 - `flutter analyze` uyarısız olmalı; `dart format` uygulanmış olmalı.

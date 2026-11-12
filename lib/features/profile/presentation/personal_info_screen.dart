@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/error_retry.dart';
+import '../../auth/presentation/providers/auth_providers.dart';
 import 'providers/user_providers.dart';
 import 'widgets/danger_text_button.dart';
 import 'widgets/delete_account_dialog.dart';
@@ -57,6 +58,7 @@ class PersonalInfoScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
+    final supabaseMode = ref.watch(isSupabaseModeProvider);
 
     return SubpageScaffold(
       title: 'Kişisel bilgiler',
@@ -75,12 +77,21 @@ class PersonalInfoScreen extends ConsumerWidget {
                 children: [
                   PersonalInfoForm(
                     user: user,
+                    readOnlyContact: supabaseMode,
                     onSave: (info) => _save(context, ref, info),
                   ),
                   const SizedBox(height: 32),
                   DangerTextButton(
-                    label: 'Hesabımı sil',
-                    onPressed: () => _deleteAccount(context, ref),
+                    label: supabaseMode
+                        ? 'Hesabımı sil (yakında)'
+                        : 'Hesabımı sil',
+                    // Supabase'de silme bir Edge Function ister (sonraki aşama).
+                    onPressed: supabaseMode
+                        ? () => _showMessage(
+                            context,
+                            'Hesap silme yakında eklenecek.',
+                          )
+                        : () => _deleteAccount(context, ref),
                   ),
                 ],
               ),
