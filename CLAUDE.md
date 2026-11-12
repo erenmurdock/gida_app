@@ -490,7 +490,7 @@ Tamamlananlar (hepsi mock veriyle çalışır; ayrıntı için ilgili feature'ı
   önbellek hatası bu yüzden önlenir; regresyon testi `bag_sale_status_test.dart`).
 - Ortak parçalar: `core/widgets/` (onay diyaloğu, boş durum, kesik çizgili çerçeve,
   form alanı), `core/map/`, `core/utils/` (formatters, geo, turkey_time, turkish_text).
-- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (326 test, auth ve Supabase eşleyici testleri dahil;
+- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (356 test, auth ve Supabase eşleyici testleri dahil;
   tüm paket ~110 sn, derleme dahil; 300 sn timeout yeterli).
 
 Supabase iskeleti (yalnızca bağlantı): `supabase_flutter` ekli; `AppConfig`
@@ -559,7 +559,8 @@ seçer, oturum değişince yeniden kurulur).
 - İşletme tarafı Aşama 7'de: Supabase modunda `verifyPickup` ve
   `SupabaseBusinessOrderRepository.getOrders` (kazanç/panel siparişleri)
   `SupabaseNotConnectedException` fırlatır (artık `UnimplementedError`
-  değil). İşletme moduna Supabase'de zaten girilemiyor (işletmesiz).
+  değil). İşletme moduna Supabase'de, `make_owner_dev.sql` ile üye yapılmış
+  kullanıcıyla girilebilir (7b-1).
 - Gerçek veritabanına karşı doğrulanmadı (testler ağsız:
   `test/features/orders/supabase_order_repository_test.dart`, `http`
   `MockClient`). Özellikle `create_order` dönüşünün (JSON uuid metni) ve
@@ -568,6 +569,42 @@ seçer, oturum değişince yeniden kurulur).
 - Test timeout kuralı (300 sn) korundu: tüm paket ~110 sn sürüyor, kural hâlâ
   yetiyor; yalnızca soğuk derlemede (ilk `flutter analyze` ~3 dk) sınıra
   yaklaşılabilir.
+
+Aşama 7b-1 (işletme paneli): `SupabaseBusinessRepository` (`my_businesses`:
+`getMyBusinesses/getBusiness/getMyBusiness`; `business_follower_count`),
+`SupabaseBusinessOrderRepository(client)` (`business_orders`,
+`business_earnings`), `SupabaseBusinessBagRepository` (`bags` insert/update
+doğrudan, sütunlar açık; `add_bag_quantity`; `bag_listings` okuması). Mod
+`isSupabaseModeProvider` ile seçilir (`business_panel_providers.dart`).
+- Eşleyiciler saf: `myBusinessFromRow` (`business_row_mapper.dart`; çalışanda
+  null alanlar → komisyon 0, `freeUntil` null), `businessOrderFromRow` ve
+  `earningsFromRow` (`business_order_row_mapper.dart`; `gorunen_durum`, kısa
+  müşteri adı, kod/kimlik/adres yok → nötr), hata eşleme
+  `bagWriteExceptionFromPostgrest` (`business_error_mapper.dart`: GB002/42501
+  → `NotBusinessMemberException`, GB008 `BusinessNotApprovedException`, GB009
+  `BagDayException`, GB010 `BagEndInPastException`, GB011
+  `BagLockedAfterSaleException`, GB012 `BagNotFoundForBusinessException`;
+  hepsi `BagWriteException` ailesi, `message` Türkçe; GB001/22023 olduğu gibi
+  yükselir). GB003 → `EarningsForbiddenException`.
+- `watchMyBusinesses`: Realtime YOK (`my_businesses` RPC'dir, yayın kurulmadı;
+  üyelik/durum değişikliği nadir). Hemen okur; `beklemede` işletme varken 30 sn'de
+  bir yoklar, değişimde yayar, bekleyen kalmayınca durur.
+- Kazanç istemcide hesaplanmaz: `BusinessEarnings` (teslim ve gelmedi
+  `EarningsLine`'ları ayrı) `business_earnings`'ten gelir; `BusinessOrderRepository.getEarnings`.
+  Mock `computeEarnings` (`business_stats.dart`) aynı kuralı uygular.
+- Rol: `activeMembershipProvider` / `isBusinessOwnerProvider` (okunana kadar
+  false). Panel kazanç kartını yalnızca sahibe kurar; çalışanda kazanç çağrısı
+  yapılmaz; sahipte GB003 gelirse kart sessizce gizlenir.
+- Form: satış başladıysa (`soldCount > 0`) fiyat ve saat alanları pasif + not;
+  `BagWriteException` mesajı SnackBar'da gösterilir.
+- Mock'u sunucuya hizalayan düzeltmeler: onay komisyonu değiştirmez
+  (`Business.defaultCommissionRate` = 0,15, başvuruda yazılır); `addMonths`
+  (`turkey_time.dart`) ay sonuna sıkıştırır (31 Oca + 1 ay = 28 Şub; Postgres
+  `interval '1 month'` gibi); gelmedi kazanca dahil; mock `updateBag` satış
+  sonrası fiyat/saat değişikliğinde `BagLockedAfterSaleException`.
+- Kalan farklar: sunucu "günde 1 paket"i zorlamaz, istemci `publishBag`
+  `StateError` ile sınırlar. Gerçek veritabanına karşı doğrulanmadı (testler
+  ağsız: `supabase_business_test.dart`, `mock_business_rules_test.dart`).
 
 Aşama 5b (favoriler): `SupabaseFavoritesRepository` (`favorites` tablosu,
 sütunlar açık: `favoriteColumns`; `getFavorites` tek sorgu; `toggleFavorite`
@@ -617,10 +654,8 @@ Aşama 4 (telefonla giriş, OTP) yazıldı — `DATA_SOURCE=supabase` iken gerç
   - Rezervasyon Supabase modunda ÇALIŞIR (5a'daki "Sipariş verme yakında"
     engeli ve `OrderingUnavailableException` kaldırıldı). Ödeme hâlâ
     `MockPaymentService`; mock ödeme id'si `create_order`'a `p_odeme_id` olur.
-  - İşletme modu: `SupabaseBusinessRepository.getMyBusinesses/watchMyBusinesses`
-    boş döner (kullanıcı "işletmesiz"; Profil'de başvuru kartı görünür ama
-    `apply` `SupabaseNotConnectedException` fırlatır); `getBusiness` ve
-    `getNotifyFollowerCount` da aynı hatayı fırlatır (TODO(asama7)).
+  - İşletme modu: Aşama 7b-1'de panel bağlandı (bkz. "Aşama 7b-1"); başvuru
+    (`apply`) hâlâ `SupabaseNotConnectedException` fırlatır (7b-2).
   - Mock verideki `user-1` ve Moda Fırını sahipliği gerçek kullanıcıyla
     eşleşmez (`make_owner_dev.sql` yalnızca veritabanını etkiler).
   - Paket/işletme okuması gerçek Supabase'e karşı çalıştırılıp doğrulanmadı
@@ -681,24 +716,15 @@ Bilinen eksikler:
   (7a: başvuru, onay/ret, `my_businesses`, `business_orders`,
   `business_earnings`, `business_follower_count`, `add_bag_quantity`,
   `verify_pickup`, paket kuralları trigger'ı) ama push edilip gerçek
-  veritabanında ÇALIŞTIRILMADI ve Dart'a bağlanmadı (7b). Okuma RPC'lerini
+  veritabanında ÇALIŞTIRILMADI; Dart'a panel tarafı 7b-1'de bağlandı,
+  `apply` ve `verify_pickup` 7b-2'de. Okuma RPC'lerini
   paket/işletme okuması kullanıyor (Aşama 5a), favoriler tabloyu doğrudan
   kullanıyor (5b).
-- 7b'de yapılacaklar (Dart): `SupabaseBusinessRepository` (`apply` →
-  `apply_business`, `getMyBusinesses/getBusiness` → `my_businesses`,
-  `getNotifyFollowerCount`; `watchMyBusinesses` için Realtime ya da
-  yoklama), `SupabaseBusinessOrderRepository.getOrders` → `business_orders`
-  (komisyon dönmez: kazanç istemcide hesaplanmaz, `business_earnings`
-  okunur; gelmedi kazancı da gösterilmeli), `verifyPickup` → `verify_pickup`
+- 7b-2'de yapılacaklar (Dart): `SupabaseBusinessRepository.apply` →
+  `apply_business` (GB005/GB006 mesajları), `verifyPickup` → `verify_pickup`
   (`sonuc` → `PickupException` eşlemesi; `kilitli` için yeni istisna türü ve
-  mesaj), paket repository'si (insert/update + `add_bag_quantity`; GB008–
-  GB011 mesajları), çalışan rolünde kazanç kartının gizlenmesi
-  (`business_earnings` GB003, `my_businesses` gizli alanları null). Mock'un
-  sunucudan ayrıldığı yerler: mock onayda `commissionRate: 0` yazar (sunucu
-  0,15 bırakır), `monthlyEarnings` gelmediyi saymaz (sunucu sayar),
-  `publishBag` günde 1 paket ister (sunucu istemez), mock satış sonrası
-  fiyat/saat değişikliğine izin verir (sunucu GB011), mock `verifyPickup`
-  kodu tüm işletmelerde arar ve deneme sınırı yoktur.
+  mesaj). Mock `verifyPickup` hâlâ sunucudan ayrılır: kodu tüm işletmelerde
+  arar ve deneme sınırı yoktur.
 - Sipariş RPC'leri: `my_orders.normal_tutar` paketin güncel normal
   fiyatından hesaplanır (sipariş anı kopyası değil); teslim saatleri de
   paketten okunur (satış sonrası değişiklik kısıtlanmıyor). Eşzamanlılık
@@ -710,7 +736,7 @@ Bilinen eksikler:
     Supabase'de onay/ret SQL Editor'den (`supabase/admin/isletme_onay.sql`);
     ret gerekçesi saklanmıyor, başvurana bildirim yok.
   - Teslim doğrulama mock'ta istemcide (üyelik kontrolü yok); Supabase
-    `verify_pickup` yazıldı (7a), istemci 7b'de bağlanacak. Gelmedi yalnızca
+    `verify_pickup` yazıldı (7a), istemci 7b-2'de bağlanacak. Gelmedi yalnızca
     okumada hesaplanıyor (zamanlanmış iş yok). İşletme iptali
     (`iptal_isletme`) arayüzü ve RPC'si yok.
   - `verify_pickup` / paket kuralları: eşzamanlılık (advisory kilit, FOR
@@ -720,14 +746,16 @@ Bilinen eksikler:
     ile yazan bir Edge Function kurallardan muaf olur.
   - Uygulama modu ve işletme seçimi bellekte; birden fazla onaylı işletmede
     ilki seçilir (işletme seçici yok). Mod değiştirirken üyelik yeniden
-    doğrulanmıyor (Supabase'de RLS korur). `calisan` rolü için arayüz yok.
+    doğrulanmıyor (Supabase'de RLS korur). `calisan` rolünde yalnızca kazanç
+    kartı ve komisyon/ücretsiz dönem etiketi gizlenir; çalışan ekleme/çıkarma
+    arayüzü yok. Paket silme arayüzü/yöntemi yok (RLS silmeye izin verir).
   - İşletme modu günde 1 paket varsayar; örnek veride Moda Fırını'nın 2
     paketi olduğundan panel yalnızca en erken teslimli olanı (`bag-1`)
     gösterir. Paket başlığı kategoriden türetiliyor (`bags.baslik` formda
-    sorulmuyor). Satış başladıktan sonra fiyat/saat değişikliği mock'ta
-    kısıtlanmıyor (sunucuda GB011).
-  - Kazanç mock'ta istemcide hesaplanıyor (gelmediyi saymaz); Supabase'de
-    `business_earnings` (7a). Nihai kaynak ödeme sağlayıcısının hakedişi
+    sorulmuyor). Satış başladıktan sonra fiyat/saat kilitlidir (sunucu GB011,
+    mock ve form aynı kuralı uygular).
+  - Kazanç mock'ta istemcide hesaplanıyor (`computeEarnings`, gelmediyi
+    sayar; sunucuyla aynı kural); Supabase'de `business_earnings`. Nihai kaynak ödeme sağlayıcısının hakedişi
     olmalı (2. aşama). IBAN'ın bankada gerçekten var olduğu ve
     yetkili adına olduğu doğrulanmıyor (biçim + mod-97); vergi no için
     yalnızca hane sayısı (VKN/TCKN sağlama algoritması yok).
@@ -783,7 +811,8 @@ paket/işletme OKUMA repository'leri ✓ (Aşama 5a), favori repository'si ✓
 (Aşama 5b), sipariş RPC'leri ✓ (Aşama 6a: `create_order`, `cancel_order`,
 `my_orders`), Supabase sipariş repository'si ✓ (6b), işletme RPC'leri ✓ (Aşama 7a:
 başvuru, onay/ret, panel okumaları, kazanç, paket kuralları, `verify_pickup`;
-push edilmedi), işletme tarafının Dart'a bağlanması (7b: TODO(asama7)), gelmedi
+push edilmedi), işletme paneli Dart'a bağlandı (7b-1 ✓), başvuru ve
+`verify_pickup` Dart'a bağlanması (7b-2), gelmedi
 için zamanlanmış iş (Aşama 8).
 
 ## Kod tarzı

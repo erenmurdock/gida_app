@@ -248,8 +248,13 @@ void main() {
     expect(find.text('Selin Y.'), findsOneWidget);
     expect(find.text('Teslim edildi'), findsOneWidget);
 
-    final expected = monthlyEarnings(_orders.ordersOfBusiness('biz-1'), _now());
+    final expected = computeEarnings(
+      _orders.ordersOfBusiness('biz-1'),
+      _now(),
+    ).net;
     final freeDays = _businesses.currentBusiness('biz-1')!.freeDaysLeft(_now());
+    // Üyelik (rol) okunduktan sonra kazanç okunur: iki ardışık mock gecikmesi.
+    await _load(tester);
     await _scrollTo(tester, find.text('Bu ay kazancın'));
     expect(find.text(Formatters.price(expected)), findsOneWidget);
     expect(find.textContaining('$freeDays gün kaldı'), findsOneWidget);
@@ -271,7 +276,7 @@ void main() {
     expect(_bags.currentBag('bag-1')!.remainingCount, 5);
   });
 
-  testWidgets('düzenle: adet satılandan aşağı düşmez; fiyat doğrulaması', (
+  testWidgets('düzenle: adet satılandan aşağı düşmez; fiyat/saat kilitli', (
     tester,
   ) async {
     _setUpData();
@@ -295,25 +300,23 @@ void main() {
     );
     expect(selector.value, 2);
 
-    // Satış fiyatı normal değerden düşük olmalı.
-    final fields = find.byType(TextField);
-    await tester.enterText(fields.at(2), '200');
-    await tester.pump();
-    await tester.tap(find.text('Değişiklikleri kaydet'));
-    await tester.pump();
+    // Satış başladı: fiyat ve saatler kilitli (sunucu GB011 ile aynı).
     expect(
-      find.text('Satış fiyatı normal değerden düşük olmalı.'),
+      find.text(
+        'Satış başladığı için fiyat ve teslim saatleri değiştirilemez.',
+      ),
       findsOneWidget,
     );
-    expect(_bags.currentBag('bag-1')!.price, 60); // kaydedilmedi
+    final fields = find.byType(TextField);
+    expect(tester.widget<TextField>(fields.at(1)).enabled, isFalse);
+    expect(tester.widget<TextField>(fields.at(2)).enabled, isFalse);
 
-    await tester.enterText(fields.at(2), '55');
     await tester.tap(find.text('Değişiklikleri kaydet'));
     await tester.pump(const Duration(milliseconds: 300));
     await _load(tester);
     expect(find.text('Değişiklikler kaydedildi.'), findsOneWidget);
     final saved = _bags.currentBag('bag-1')!;
-    expect((saved.price, saved.totalCount, saved.remainingCount), (55, 2, 0));
+    expect((saved.price, saved.totalCount, saved.remainingCount), (60, 2, 0));
     expect(find.text('Tükendi'), findsOneWidget);
   });
 

@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gida_app/core/supabase/supabase_not_connected_exception.dart';
 import 'package:gida_app/features/bag/domain/bag.dart';
 import 'package:gida_app/features/bag/domain/bag_category.dart';
-import 'package:gida_app/features/business/data/supabase_business_order_repository.dart';
 import 'package:gida_app/features/orders/data/order_repository.dart';
 import 'package:gida_app/features/orders/data/order_row_mapper.dart';
 import 'package:gida_app/features/orders/data/payment_service.dart';
@@ -508,17 +507,6 @@ void main() {
         throwsA(isA<SupabaseNotConnectedException>()),
       );
       expect(http.requests, isEmpty);
-    });
-
-    test('işletme siparişleri Supabase modunda açık hata verir', () async {
-      await expectLater(
-        const SupabaseBusinessOrderRepository().getOrders(
-          _bizId,
-          from: DateTime(2026, 11, 12),
-          to: DateTime(2026, 11, 13),
-        ),
-        throwsA(isA<SupabaseNotConnectedException>()),
-      );
     });
   });
 

@@ -2,6 +2,7 @@ import '../../bag/data/mock_bag_repository.dart';
 import '../../bag/domain/bag.dart';
 import '../../../core/utils/turkey_time.dart';
 import '../domain/bag_draft.dart';
+import '../domain/bag_write_exception.dart';
 import 'business_bag_repository.dart';
 
 /// Müşteri tarafıyla AYNI [MockBagRepository]'ye yazar: işletmenin açtığı
@@ -62,6 +63,15 @@ class MockBusinessBagRepository implements BusinessBagRepository {
     final bag = _bags.currentBag(bagId);
     if (bag == null) throw StateError('Paket bulunamadı.');
     _validate(draft, soldCount: bag.soldCount);
+    // Sunucu (GB011) ile aynı: satış başladıysa fiyat ve saatler kilitli;
+    // adet ve açıklama değişebilir.
+    if (bag.soldCount > 0 &&
+        (draft.originalPrice != bag.originalPrice ||
+            draft.price != bag.price ||
+            draft.pickupStart != bag.pickupStart ||
+            draft.pickupEnd != bag.pickupEnd)) {
+      throw const BagLockedAfterSaleException();
+    }
     final updated = bag.copyWith(
       description: draft.description.trim(),
       pickupStart: draft.pickupStart,

@@ -58,18 +58,11 @@ void main() {
   });
 
   group('SupabaseBusinessRepository (bağlı olmayan metotlar)', () {
-    // İstemci bu metotlarda kullanılmaz; ağ isteği atılmaz.
-    SupabaseBusinessRepository newRepo() =>
-        SupabaseBusinessRepository(SupabaseClient('http://localhost', 'anon'));
-
-    test('üyelik sorguları boş döner', () async {
-      final repo = newRepo();
-      expect(await repo.getMyBusinesses('u'), isEmpty);
-      expect(await repo.watchMyBusinesses('u').first, isEmpty);
-    });
-
-    test('başvuru, üye tarafı okuma ve takipçi sayısı hata fırlatır', () {
-      final repo = newRepo();
+    // Başvuru 7b-2'de bağlanacak; istemci kullanılmaz, ağ isteği atılmaz.
+    test('başvuru henüz bağlı değil', () {
+      final repo = SupabaseBusinessRepository(
+        SupabaseClient('http://localhost', 'anon'),
+      );
       expect(
         repo.apply(
           'u',
@@ -83,14 +76,6 @@ void main() {
             iban: 'TR000000000000000000000000',
           ),
         ),
-        throwsA(isA<SupabaseNotConnectedException>()),
-      );
-      expect(
-        repo.getBusiness('b'),
-        throwsA(isA<SupabaseNotConnectedException>()),
-      );
-      expect(
-        repo.getNotifyFollowerCount('b'),
         throwsA(isA<SupabaseNotConnectedException>()),
       );
     });

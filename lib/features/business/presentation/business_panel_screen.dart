@@ -8,6 +8,7 @@ import '../../../core/utils/clock.dart';
 import '../../../core/widgets/error_retry.dart';
 import '../../../core/widgets/skeleton_box.dart';
 import '../../bag/domain/bag.dart';
+import '../domain/bag_write_exception.dart';
 import 'providers/app_mode_providers.dart';
 import 'providers/business_panel_providers.dart';
 import 'widgets/panel/add_quantity_dialog.dart';
@@ -31,6 +32,7 @@ class BusinessPanelScreen extends ConsumerWidget {
       ..invalidate(todayBagProvider)
       ..invalidate(todayBusinessOrdersProvider)
       ..invalidate(monthlyEarningsProvider)
+      ..invalidate(activeMembershipProvider)
       ..invalidate(activeBusinessProvider);
     await ref.read(todayBagProvider.future);
   }
@@ -45,9 +47,15 @@ class BusinessPanelScreen extends ConsumerWidget {
     try {
       await ref.read(businessBagActionsProvider).addQuantity(bag.id, count);
       if (context.mounted) _showMessage(context, '$count paket eklendi.');
-    } on Object {
+    } on Object catch (error) {
       if (context.mounted) {
-        _showMessage(context, 'Paket eklenemedi. Tekrar dene.');
+        _showMessage(
+          context,
+          bagWriteErrorMessage(
+            error,
+            fallback: 'Paket eklenemedi. Tekrar dene.',
+          ),
+        );
       }
     }
   }
@@ -59,6 +67,9 @@ class BusinessPanelScreen extends ConsumerWidget {
     final orders = ref.watch(todayBusinessOrdersProvider);
     final earnings = ref.watch(monthlyEarningsProvider);
     final now = ref.watch(minuteClockProvider);
+    final isOwner = ref.watch(isBusinessOwnerProvider);
+    // Sahip olup kazanç yüklendi ve null döndüyse (GB003) kart gizlenir.
+    final earningsHidden = earnings.hasValue && earnings.value == null;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -108,12 +119,16 @@ class BusinessPanelScreen extends ConsumerWidget {
                       ),
                       data: (orders) => PendingPickupsSection(orders: orders),
                     ),
-                    const SizedBox(height: 24),
-                    EarningsCard(
-                      earnings: earnings.value,
-                      freeDaysLeft: business.value?.freeDaysLeft(now) ?? 0,
-                      commissionRate: business.value?.commissionRate ?? 0,
-                    ),
+                    // Kazanç ve komisyon yalnızca sahibe: çalışan kartı hiç
+                    // görmez (sunucu da GB003 / null döndürür).
+                    if (isOwner && !earningsHidden) ...[
+                      const SizedBox(height: 24),
+                      EarningsCard(
+                        earnings: earnings.value,
+                        freeDaysLeft: business.value?.freeDaysLeft(now) ?? 0,
+                        commissionRate: business.value?.commissionRate ?? 0,
+                      ),
+                    ],
                   ],
                 ),
               ),

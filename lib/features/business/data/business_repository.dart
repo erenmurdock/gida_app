@@ -14,8 +14,13 @@ abstract interface class BusinessRepository {
   Future<List<Business>> getBusinessesByIds(Set<String> ids);
 
   /// İşletme tarafı: kullanıcının üyesi olduğu işletme, durumu ne olursa
-  /// olsun (IBAN ve vergi no dahil). Üye değilse veya yoksa `null` (RLS).
+  /// olsun. Üye değilse veya yoksa `null`. Komisyon, ücretsiz dönem, IBAN ve
+  /// vergi no yalnızca sahibe gelir ([getMyBusiness] ile rol bilinir).
   Future<Business?> getBusiness(String id);
+
+  /// [getBusiness] + kullanıcının o işletmedeki rolü (panelde sahip/çalışan
+  /// farkı için). Üye değilse veya yoksa `null`.
+  Future<MyBusiness?> getMyBusiness(String id);
 
   /// Başvuru yapar: işletme `beklemede` oluşturulur, [userId] `sahip` olur.
   /// Supabase'de tek bir RPC (`businesses` + `business_members` aynı
@@ -26,7 +31,8 @@ abstract interface class BusinessRepository {
   Future<List<MyBusiness>> getMyBusinesses(String userId);
 
   /// [getMyBusinesses]'ın canlı hâli: önce güncel liste, sonra her
-  /// değişiklikte (ör. başvuru onaylanınca) yenisi. Supabase'de Realtime.
+  /// değişiklikte (ör. başvuru onaylanınca) yenisi. Mock'ta değişiklik akışı;
+  /// Supabase'de Realtime YOK: beklemede işletme varken yoklama.
   Stream<List<MyBusiness>> watchMyBusinesses(String userId);
 
   /// İşletmeyi favorileyip bildirimi açık tutan kişi sayısı (yeni paket

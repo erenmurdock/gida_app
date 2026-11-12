@@ -75,6 +75,20 @@ class MockBusinessRepository implements BusinessRepository {
   }
 
   @override
+  Future<MyBusiness?> getMyBusiness(String id) async {
+    await Future<void>.delayed(delay);
+    final business = currentBusiness(id);
+    if (business == null) return null;
+    // Mock tek kullanıcılı: üyelik kaydı olan ilk rol geçerli.
+    for (final member in _members) {
+      if (member.businessId == id) {
+        return MyBusiness(business: business, role: member.role);
+      }
+    }
+    return null;
+  }
+
+  @override
   Future<Business> apply(String userId, BusinessApplication application) async {
     await Future<void>.delayed(delay);
     final business = Business(
@@ -88,6 +102,7 @@ class MockBusinessRepository implements BusinessRepository {
       reviewCount: 0,
       createdAt: _clock(),
       status: BusinessStatus.beklemede,
+      commissionRate: Business.defaultCommissionRate,
       ownerName: application.ownerName,
       taxNumber: application.taxNumber,
       iban: application.iban,
@@ -112,17 +127,12 @@ class MockBusinessRepository implements BusinessRepository {
     final business = currentBusiness(businessId);
     if (business == null || business.isApproved) return;
     final approvedAt = _clock();
+    // Sunucu gibi: oran şemadaki (başvuruda yazılan) değerde kalır; yalnızca
+    // durum ve ücretsiz dönem (onay + 1 ay, ay sonuna sıkıştırılır) yazılır.
     _replace(
       business.copyWith(
         status: BusinessStatus.onaylandi,
-        commissionRate: 0,
-        freeUntil: DateTime(
-          approvedAt.year,
-          approvedAt.month + 1,
-          approvedAt.day,
-          approvedAt.hour,
-          approvedAt.minute,
-        ),
+        freeUntil: addMonths(approvedAt, 1),
       ),
     );
   }

@@ -32,6 +32,10 @@ class Business {
     this.iban,
   });
 
+  /// Yeni işletmenin komisyon oranı (`businesses.commission_rate` şema
+  /// varsayılanı); onay bunu değiştirmez.
+  static const defaultCommissionRate = 0.15;
+
   final String id;
   final String name;
   final BagCategory category;

@@ -242,7 +242,7 @@ void main() {
       createdAt: day,
     );
 
-    test('bu ay teslim edilenler, sipariş anındaki komisyon düşülür', () {
+    test('teslim ve gelmedi ayrı kalem, sipariş anındaki komisyon düşülür', () {
       final orders = [
         order(day: DateTime(2026, 11, 3), status: OrderStatus.teslimEdildi),
         order(
@@ -251,14 +251,32 @@ void main() {
           total: 200,
           rate: 0.15,
         ),
-        // Sayılmayanlar: geçen ay, bekleyen, iptal, gelmedi.
+        // Gelmedi: para işletmeye ödenir, komisyon düşülür.
+        order(
+          day: DateTime(2026, 11, 6),
+          status: OrderStatus.gelmedi,
+          total: 60,
+          rate: 0.15,
+        ),
+        // Sayılmayanlar: geçen ay, bekleyen, iptaller.
         order(day: DateTime(2026, 10, 31), status: OrderStatus.teslimEdildi),
         order(day: DateTime(2026, 11, 20), status: OrderStatus.odendi),
         order(day: DateTime(2026, 11, 5), status: OrderStatus.iptalMusteri),
-        order(day: DateTime(2026, 11, 6), status: OrderStatus.gelmedi),
+        order(day: DateTime(2026, 11, 7), status: OrderStatus.iptalIsletme),
       ];
-      expect(monthlyEarnings(orders, now), 100 + 200 * 0.85);
-      expect(monthlyEarnings(const [], now), 0);
+      final earnings = computeEarnings(orders, now);
+      expect(earnings.month, DateTime(2026, 11));
+      expect(earnings.delivered.orderCount, 2);
+      expect(earnings.delivered.bagCount, 2);
+      expect(earnings.delivered.gross, 300);
+      expect(earnings.delivered.net, 100 + 200 * 0.85);
+      expect(earnings.noShow.orderCount, 1);
+      expect(earnings.noShow.gross, 60);
+      expect(earnings.noShow.net, closeTo(51, 1e-9));
+      expect(earnings.net, closeTo(100 + 170 + 51, 1e-9));
+      expect(earnings.commission, closeTo(360 - 321, 1e-9));
+      final empty = computeEarnings(const [], now);
+      expect((empty.net, empty.gross), (0, 0));
     });
 
     Business business({DateTime? freeUntil, double rate = 0.15}) => Business(

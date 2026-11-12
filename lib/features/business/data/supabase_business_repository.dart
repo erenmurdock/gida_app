@@ -1,23 +1,28 @@
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/supabase/supabase_not_connected_exception.dart';
+import '../../bag/data/bag_row_mapper.dart' show rowInt;
 import '../domain/business.dart';
 import '../domain/business_application.dart';
 import '../domain/business_member.dart';
 import 'business_repository.dart';
 import 'business_row_mapper.dart';
 
-/// İşletme okumaları: yalnızca müşteri tarafı (`business_listings`).
-///
-/// Başvuru, panel ve üyelik tarafı henüz Supabase'e bağlı değil
-/// (TODO(asama7)). Üyelik sorguları ([getMyBusinesses], [watchMyBusinesses])
-/// boş liste döner: kullanıcı "işletmesiz" görünür ve Profil/işletme modu
-/// çökmeden çalışır. Yazma ve özel alan okumaları
-/// [SupabaseNotConnectedException] fırlatır.
+/// İşletme okumaları: müşteri tarafı (`business_listings`) ve üye tarafı
+/// (`my_businesses`, `business_follower_count` RPC'leri). Başvuru ([apply])
+/// 7b-2'de bağlanacak; o zamana kadar [SupabaseNotConnectedException].
 class SupabaseBusinessRepository implements BusinessRepository {
-  SupabaseBusinessRepository(this._client);
+  SupabaseBusinessRepository(
+    this._client, {
+    this.pollInterval = const Duration(seconds: 30),
+  });
 
   final SupabaseClient _client;
+
+  /// Beklemede başvuru varken `my_businesses`'ın yoklanma aralığı.
+  final Duration pollInterval;
 
   /// Postgres `invalid_text_representation`: id uuid değil (mock kalıntısı).
   static const _invalidUuid = '22P02';
@@ -47,27 +52,108 @@ class SupabaseBusinessRepository implements BusinessRepository {
     return [for (final row in rows) businessFromRow(row)];
   }
 
-  // TODO(asama7): business_members üzerinden üye tarafı okuma.
   @override
-  Future<Business?> getBusiness(String id) =>
-      Future.error(const SupabaseNotConnectedException());
+  Future<Business?> getBusiness(String id) async =>
+      (await getMyBusiness(id))?.business;
 
-  // TODO(asama7): başvuru RPC'si.
+  @override
+  Future<MyBusiness?> getMyBusiness(String id) async {
+    try {
+      final rows = await _myBusinesses({'p_business_id': id});
+      return rows.isEmpty ? null : rows.first;
+    } on PostgrestException catch (e) {
+      if (e.code == _invalidUuid) return null;
+      rethrow;
+    }
+  }
+
+  // TODO(asama7b2): başvuru RPC'si (`apply_business`).
   @override
   Future<Business> apply(String userId, BusinessApplication application) =>
       Future.error(const SupabaseNotConnectedException());
 
-  // TODO(asama7): business_members okuması.
+  /// Sunucu `auth.uid()` kullanır; [userId] yok sayılır.
   @override
-  Future<List<MyBusiness>> getMyBusinesses(String userId) async => const [];
+  Future<List<MyBusiness>> getMyBusinesses(String userId) =>
+      _myBusinesses(const {});
 
-  // TODO(asama7): business_members + Realtime.
+  /// Realtime YOK: `my_businesses` bir RPC'dir (tablo değil) ve Realtime için
+  /// yayın kurulmadı. Üyelik/durum değişikliği nadirdir (başvuru → admin onayı
+  /// SQL Editor'den). Bu yüzden: hemen oku; listede `beklemede` işletme
+  /// varken [pollInterval]'da bir yokla ve liste değişince yay; bekleyen
+  /// yoksa yoklama durur (panel çekip-yenile ve `myBusinessesProvider`
+  /// yeniden kurulunca tazelenir). Okuma hatası akışı kapatmaz: önceki liste
+  /// kalır, ilk okuma hatası ise akışa hata olarak verilir.
   @override
-  Stream<List<MyBusiness>> watchMyBusinesses(String userId) =>
-      Stream.value(const []);
+  Stream<List<MyBusiness>> watchMyBusinesses(String userId) {
+    Timer? timer;
+    List<MyBusiness>? last;
+    late final StreamController<List<MyBusiness>> controller;
 
-  // TODO(asama7): security definer RPC.
+    Future<void> poll() async {
+      try {
+        final list = await getMyBusinesses(userId);
+        if (controller.isClosed) return;
+        if (last == null || !_sameList(last!, list)) {
+          last = list;
+          controller.add(list);
+        }
+        timer?.cancel();
+        if (list.any((m) => m.business.status == BusinessStatus.beklemede)) {
+          timer = Timer(pollInterval, poll);
+        }
+      } on Object catch (error, stack) {
+        if (controller.isClosed) return;
+        if (last == null) {
+          controller.addError(error, stack);
+        } else {
+          // Geçici hata: yoklamaya devam (bekleyen vardı).
+          timer?.cancel();
+          timer = Timer(pollInterval, poll);
+        }
+      }
+    }
+
+    controller = StreamController<List<MyBusiness>>(
+      onListen: poll,
+      onCancel: () {
+        timer?.cancel();
+        timer = null;
+      },
+    );
+    return controller.stream;
+  }
+
   @override
-  Future<int> getNotifyFollowerCount(String businessId) =>
-      Future.error(const SupabaseNotConnectedException());
+  Future<int> getNotifyFollowerCount(String businessId) async {
+    final count = await _client.rpc<dynamic>(
+      'business_follower_count',
+      params: {'p_business_id': businessId},
+    );
+    return rowInt(count);
+  }
+
+  Future<List<MyBusiness>> _myBusinesses(Map<String, dynamic> params) async {
+    final rows = await _client.rpc<List<dynamic>>(
+      'my_businesses',
+      params: params,
+    );
+    return [
+      for (final row in rows)
+        myBusinessFromRow(Map<String, dynamic>.from(row as Map)),
+    ];
+  }
+
+  /// Yoklama yalnızca anlamlı değişiklikte yayınlar (id, durum, rol).
+  static bool _sameList(List<MyBusiness> a, List<MyBusiness> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].business.id != b[i].business.id ||
+          a[i].business.status != b[i].business.status ||
+          a[i].role != b[i].role) {
+        return false;
+      }
+    }
+    return true;
+  }
 }

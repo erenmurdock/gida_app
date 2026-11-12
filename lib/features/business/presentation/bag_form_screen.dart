@@ -10,6 +10,7 @@ import '../../bag/domain/bag.dart';
 import '../../profile/presentation/widgets/subpage_scaffold.dart';
 import '../data/business_bag_repository.dart';
 import '../domain/bag_draft.dart';
+import '../domain/bag_write_exception.dart';
 import 'providers/business_panel_providers.dart';
 import 'widgets/bag_form/copy_yesterday_button.dart';
 import 'widgets/bag_form/pickup_time_fields.dart';
@@ -79,6 +80,9 @@ class _BagFormState extends ConsumerState<_BagForm> {
 
   bool get _editing => widget.bag != null;
   int get _soldCount => widget.bag?.soldCount ?? 0;
+
+  /// Satış başladıysa fiyat ve teslim saatleri değiştirilemez (sunucu GB011).
+  bool get _locked => _soldCount > 0;
 
   @override
   void initState() {
@@ -190,8 +194,12 @@ class _BagFormState extends ConsumerState<_BagForm> {
       context.canPop() ? context.pop() : context.go(AppRoutes.business);
     } on BagDraftException {
       if (mounted) setState(() => _showErrors = true);
-    } on Object {
-      if (mounted) _showMessage('Kaydedilemedi. Tekrar dene.');
+    } on Object catch (error) {
+      if (mounted) {
+        _showMessage(
+          bagWriteErrorMessage(error, fallback: 'Kaydedilemedi. Tekrar dene.'),
+        );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -238,12 +246,17 @@ class _BagFormState extends ConsumerState<_BagForm> {
             onChanged: (value) =>
                 setState(() => _draft = _draft.copyWith(quantity: value)),
           ),
+          if (_locked)
+            const FormNote(
+              'Satış başladığı için fiyat ve teslim saatleri değiştirilemez.',
+            ),
           const SizedBox(height: 20),
           PriceFields(
             originalPrice: _originalPrice,
             price: _price,
             discountPercent: _draft.discountPercent,
             onChanged: _syncFromFields,
+            enabled: !_locked,
             originalPriceError: errors.originalPrice,
             priceError: errors.price,
           ),
@@ -254,6 +267,7 @@ class _BagFormState extends ConsumerState<_BagForm> {
             reservationDeadline: _draft.reservationDeadline,
             cancellationDeadline: _draft.cancellationDeadline,
             error: errors.time,
+            enabled: !_locked,
             onStartChanged: (time) => setState(
               () => _draft = _draft.copyWith(
                 pickupStart: _onDay(_draft.pickupStart, time),

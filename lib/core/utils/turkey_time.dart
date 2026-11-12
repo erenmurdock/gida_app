@@ -32,6 +32,27 @@ DateTime toTurkeyTime(DateTime instant) {
   );
 }
 
+/// [date]'e [months] ay ekler; gün hedef ayda yoksa ayın son gününe
+/// sıkıştırılır (31 Oca + 1 ay = 28 Şub). Postgres `+ interval '1 month'` ile
+/// aynı kural; `DateTime(y, m + 1, d)` ise taşar (31 Oca → 3 Mar). Saat ve
+/// dakika korunur.
+DateTime addMonths(DateTime date, int months) {
+  final index = date.year * 12 + (date.month - 1) + months;
+  final year = index ~/ 12;
+  final month = index % 12 + 1;
+  final lastDay = DateTime(year, month + 1, 0).day;
+  return DateTime(
+    year,
+    month,
+    date.day > lastDay ? lastDay : date.day,
+    date.hour,
+    date.minute,
+    date.second,
+    date.millisecond,
+    date.microsecond,
+  );
+}
+
 /// Türkiye duvar saatini gerçek ana (UTC) çevirir.
 DateTime fromTurkeyTime(DateTime turkeyWallTime) => DateTime.utc(
   turkeyWallTime.year,

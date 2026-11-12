@@ -15,8 +15,12 @@ class PickupTimeFields extends StatelessWidget {
     required this.cancellationDeadline,
     required this.onStartChanged,
     required this.onEndChanged,
+    this.enabled = true,
     this.error,
   });
+
+  /// Satış başladıysa `false` (saatler kilitli).
+  final bool enabled;
 
   final DateTime start;
   final DateTime end;
@@ -38,7 +42,7 @@ class PickupTimeFields extends StatelessWidget {
               child: _TimeButton(
                 label: 'Başlangıç',
                 time: start,
-                onChanged: onStartChanged,
+                onChanged: enabled ? onStartChanged : null,
               ),
             ),
             const Padding(
@@ -52,7 +56,7 @@ class PickupTimeFields extends StatelessWidget {
               child: _TimeButton(
                 label: 'Bitiş',
                 time: end,
-                onChanged: onEndChanged,
+                onChanged: enabled ? onEndChanged : null,
               ),
             ),
           ],
@@ -79,7 +83,9 @@ class _TimeButton extends StatelessWidget {
 
   final String label;
   final DateTime time;
-  final ValueChanged<TimeOfDay> onChanged;
+
+  /// `null` = kilitli (düğme pasif).
+  final ValueChanged<TimeOfDay>? onChanged;
 
   Future<void> _pick(BuildContext context) async {
     final picked = await showTimePicker(
@@ -93,7 +99,7 @@ class _TimeButton extends StatelessWidget {
         child: child!,
       ),
     );
-    if (picked != null) onChanged(picked);
+    if (picked != null) onChanged?.call(picked);
   }
 
   @override
@@ -104,7 +110,7 @@ class _TimeButton extends StatelessWidget {
       label: '$label saati $text',
       excludeSemantics: true,
       child: OutlinedButton(
-        onPressed: () => _pick(context),
+        onPressed: onChanged == null ? null : () => _pick(context),
         style: OutlinedButton.styleFrom(
           backgroundColor: AppColors.surface,
           foregroundColor: AppColors.textPrimary,

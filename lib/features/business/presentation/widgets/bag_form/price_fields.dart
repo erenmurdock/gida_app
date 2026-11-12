@@ -13,6 +13,7 @@ class PriceFields extends StatelessWidget {
     required this.price,
     required this.discountPercent,
     required this.onChanged,
+    this.enabled = true,
     this.originalPriceError,
     this.priceError,
   });
@@ -21,6 +22,9 @@ class PriceFields extends StatelessWidget {
   final TextEditingController price;
   final int? discountPercent;
   final VoidCallback onChanged;
+
+  /// Satış başladıysa `false` (fiyatlar kilitli).
+  final bool enabled;
   final String? originalPriceError;
   final String? priceError;
 
@@ -30,6 +34,7 @@ class PriceFields extends StatelessWidget {
 
   Widget _field(TextEditingController controller, String? error) => TextField(
     controller: controller,
+    enabled: enabled,
     onChanged: (_) => onChanged(),
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     inputFormatters: [

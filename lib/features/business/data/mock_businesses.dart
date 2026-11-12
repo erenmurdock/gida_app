@@ -13,7 +13,7 @@ List<Business> seedMockBusinesses(DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
   final modaJoined = today.subtract(const Duration(days: 12));
   final longAgo = DateTime(today.year, today.month - 6, 1);
-  DateTime oneMonthAfter(DateTime d) => DateTime(d.year, d.month + 1, d.day);
+  DateTime oneMonthAfter(DateTime d) => addMonths(d, 1);
 
   Business seed({
     required String id,

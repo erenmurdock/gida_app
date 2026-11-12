@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/supabase/supabase_providers.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../../core/utils/clock.dart';
 import '../../../bag/domain/bag.dart';
 import '../../../bag/presentation/providers/bag_providers.dart';
@@ -11,31 +13,42 @@ import '../../data/business_bag_repository.dart';
 import '../../data/business_order_repository.dart';
 import '../../data/mock_business_bag_repository.dart';
 import '../../data/mock_business_order_repository.dart';
+import '../../data/supabase_business_bag_repository.dart';
 import '../../data/supabase_business_order_repository.dart';
 import '../../domain/bag_draft.dart';
 import '../../domain/business.dart';
-import '../../domain/business_stats.dart';
+import '../../domain/business_earnings.dart';
+import '../../domain/business_member.dart';
 import 'app_mode_providers.dart';
 import 'business_providers.dart';
 
-/// İşletmenin paketleri. Müşteri tarafıyla aynı mock veriye yazar.
+/// İşletmenin paketleri: Supabase modunda `bags` tablosu + RPC; mock modda
+/// müşteri tarafıyla aynı mock veriye yazar.
 final businessBagRepositoryProvider = Provider<BusinessBagRepository>(
-  (ref) => MockBusinessBagRepository(
-    bags: ref.watch(mockBagRepositoryProvider),
-    clock: ref.watch(clockProvider),
-  ),
+  (ref) => ref.watch(isSupabaseModeProvider)
+      ? SupabaseBusinessBagRepository(
+          ref.watch(supabaseClientProvider),
+          clock: ref.watch(clockProvider),
+        )
+      : MockBusinessBagRepository(
+          bags: ref.watch(mockBagRepositoryProvider),
+          clock: ref.watch(clockProvider),
+        ),
 );
 
-/// İşletmenin siparişleri. Müşteri tarafıyla aynı mock veriden okur.
+/// İşletmenin siparişleri ve kazancı: Supabase modunda RPC'ler; mock modda
+/// müşteri tarafıyla aynı mock veriden.
 final businessOrderRepositoryProvider = Provider<BusinessOrderRepository>((
   ref,
 ) {
+  if (ref.watch(isSupabaseModeProvider)) {
+    return SupabaseBusinessOrderRepository(ref.watch(supabaseClientProvider));
+  }
   final orders = ref.watch(orderRepositoryProvider);
   if (orders is MockOrderRepository) {
     return MockBusinessOrderRepository(orders: orders);
   }
-  // Supabase modu: Aşama 7'ye kadar açık "henüz bağlanmadı" hatası.
-  return const SupabaseBusinessOrderRepository();
+  throw StateError('Mock modda MockOrderRepository bekleniyordu.');
 });
 
 /// İşletme modundaki işletmenin id'si.
@@ -88,17 +101,38 @@ final todayBusinessOrdersProvider = FutureProvider.autoDispose<List<Order>>((
   });
 });
 
-/// Bu ay kazancı (komisyon düşülmüş).
-final monthlyEarningsProvider = FutureProvider.autoDispose<double>((ref) async {
-  final now = ref.watch(currentDayProvider);
-  final orders = await ref
-      .watch(businessOrderRepositoryProvider)
-      .getOrders(
-        _requireBusinessId(ref),
-        from: DateTime(now.year, now.month),
-        to: DateTime(now.year, now.month + 1),
-      );
-  return monthlyEarnings(orders, now);
+/// Kullanıcının işletme modundaki işletmedeki üyeliği (rol dahil).
+final activeMembershipProvider = FutureProvider.autoDispose<MyBusiness?>(
+  (ref) => ref
+      .watch(businessRepositoryProvider)
+      .getMyBusiness(_requireBusinessId(ref)),
+);
+
+/// Kullanıcı bu işletmenin sahibi mi? Rol okunana kadar (ve okunamazsa)
+/// `false`: sahibe özel bilgiler (kazanç, komisyon) güvenli tarafta gizli
+/// kalır.
+final isBusinessOwnerProvider = Provider.autoDispose<bool>(
+  (ref) =>
+      ref.watch(activeMembershipProvider).value?.role == BusinessRole.sahip,
+);
+
+/// Bu ayın kazancı (teslim ve gelmedi kalemleri ayrı, komisyon düşülmüş).
+/// Yalnızca sahip: çalışanda sunucu çağrısı hiç yapılmaz ve sahip olup GB003
+/// gelirse (rol değişimi) `null` döner; kart gizlenir, hata gösterilmez.
+final monthlyEarningsProvider = FutureProvider.autoDispose<BusinessEarnings?>((
+  ref,
+) async {
+  final today = ref.watch(currentDayProvider);
+  final businessId = _requireBusinessId(ref);
+  final membership = await ref.watch(activeMembershipProvider.future);
+  if (membership?.role != BusinessRole.sahip) return null;
+  try {
+    return await ref
+        .watch(businessOrderRepositoryProvider)
+        .getEarnings(businessId, DateTime(today.year, today.month));
+  } on EarningsForbiddenException {
+    return null;
+  }
 });
 
 /// Yeni paket bildirimi gidecek takipçi sayısı.

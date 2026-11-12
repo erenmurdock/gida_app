@@ -74,7 +74,8 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 60));
         final approved = repo.currentBusiness(applied.id)!;
         expect(approved.status, BusinessStatus.onaylandi);
-        expect(approved.commissionRate, 0);
+        // Sunucu gibi: onay oranı değiştirmez (şema varsayılanı %15).
+        expect(approved.commissionRate, Business.defaultCommissionRate);
         // Onay anı + 1 ay (mock saati sabit 15:00).
         expect(approved.freeUntil, DateTime(2026, 12, 11, 15));
         expect(emitted.last.single.business.isApproved, isTrue);
