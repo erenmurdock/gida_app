@@ -464,8 +464,8 @@ authenticated'da yok. Dart tarafı 8b'de bağlandı (bkz. "Aşama 8b").
 ### Bildirimler (B2a: veritabanı)
 Kaynak: `supabase/migrations/*_bildirimler.sql`; kontrol betiği
 `supabase/tests/notifications_check.sql` (aynı düzen; `servis:` adımı
-service_role olarak çalışır). B2b (postacı Edge Function + cron → Edge
-Function çağrısı) ve B3 (Dart: token kaydı, ayarlar, bildirime dokununca
+service_role olarak çalışır). Postacı B2b'de yazıldı (bkz. "Bildirimler
+(B2b: postacı)"); B3 (Dart: token kaydı, ayarlar, bildirime dokununca
 rota) henüz YOK.
 
 - Enum'lar: `cihaz_platformu` (android|ios), `bildirim_turu`
@@ -534,6 +534,104 @@ rota) henüz YOK.
      çalıştırılmalı.
   3. `select jobname, schedule, active from cron.job;` → `teslim-hatirlatma`
      görünmeli.
+
+### Bildirimler (B2b: postacı)
+Kaynak: Edge Function `supabase/functions/send-notifications/` (`index.ts`
+akış, `fcm.ts` saf parçalar, `google_auth.ts` OAuth, `fcm_test.ts`),
+`supabase/migrations/*_bildirim_postaci.sql`; kontrol betiği
+`supabase/tests/postaci_check.sql` (aynı düzen). YAZILDI; deploy/push
+kullanıcıda. B3 (Dart) henüz YOK.
+
+- **Akış**: pg_cron `bildirim-gonder` (`* * * * *`) →
+  `private.trigger_notification_sender()` (Vault'tan okur; biri yok/boşsa
+  sessizce döner) → `private.request_notification_sender(p_url, p_secret)`
+  (kuyrukta alınabilir iş yoksa döner: boş dakikada Edge Function
+  çağrılmaz; koşul `claim_notifications`'ınkiyle aynı) → pg_net
+  `net.http_post` (timeout 120 sn, başlık `x-bildirim-secret`) → Edge
+  Function → `claim_notifications` → FCM HTTP v1 → `complete_notification`.
+  İki fonksiyon da security definer, `search_path = ''`, EXECUTE kimseye
+  (service_role dahil) açık değil. İç fonksiyon ayrı, çünkü kontrol betiği
+  gerçek Vault sırlarına dokunmadan sahte değerlerle sınar.
+- **Secret'lar** (migration'da adres/sır YOK):
+
+  | Ad | Yer | Değer |
+  |---|---|---|
+  | `BILDIRIM_CRON_SECRET` | Edge Function secrets | rastgele sır |
+  | `FIREBASE_SERVICE_ACCOUNT` | Edge Function secrets | servis hesabı JSON'u, ham ya da base64(JSON) (`{` ile başlamıyorsa base64 çözülür) |
+  | `bildirim_cron_secret` | Vault | `BILDIRIM_CRON_SECRET` ile AYNI değer |
+  | `bildirim_proje_url` | Vault | proje adresi (`https://<ref>.supabase.co`) |
+
+  Vault kayıtları SQL Editor'den `vault.create_secret('<değer>', '<ad>')`
+  ile yazılır. `SUPABASE_URL` ve gizli anahtar Supabase'in varsayılan
+  ortamıdır (`delete-account` ile aynı).
+- **Edge Function**: `verify_jwt = false` (`config.toml`); kapı sabit
+  zamanlı karşılaştırılan `x-bildirim-secret`. Sıra: yöntem → sır →
+  yapılandırma (`FIREBASE_SERVICE_ACCOUNT`, Supabase anahtarı) → OAuth
+  token'ı (claim'den ÖNCE; alınamazsa iş kilitlenmesin) → döngü:
+  `claim_notifications(50, '2 minutes')`, bütçe 60 sn, son parti doluysa
+  yeniden claim. 8 eşzamanlı işçi; işçi yeni işe yalnızca bütçe içindeyse
+  başlar (başlamayan iş kilit düşünce yeniden alınır, deneme artmaz).
+  Her FCM isteği 10 sn zaman aşımı; iş, parti claim'inden 90 sn sonra kalan
+  token'ları denemez (sonuç kilit dolmadan yazılsın). `gecerlilik_sonu`
+  geçmişse göndermeden `suresi_doldu`. `complete_notification` false
+  dönerse yalnızca loglanır. 429 ve yapılandırma sınıfı hata görülünce
+  yeni işe başlanmaz. Loglar yalnızca iş id'si + kısa kod; token, gövde,
+  sır yok.
+- **Yanıtlar** (JSON `{code, message}`; 200'de sayaç):
+
+  | HTTP | `code` | Anlam |
+  |---|---|---|
+  | 200 | — | `{alinan, gonderildi, hata, cihaz_yok, suresi_doldu}` |
+  | 401 | `yetkisiz` | `x-bildirim-secret` uymuyor/yok |
+  | 405 | `yontem` | POST değil |
+  | 500 | `yapilandirma` | `BILDIRIM_CRON_SECRET`, servis hesabı ya da Supabase anahtarı eksik/bozuk (claim yok) |
+  | 500 | `oauth` | FCM erişim token'ı alınamadı (claim yok) |
+  | 500 | `claim` | kuyruk okunamadı |
+
+- **FCM yanıt sınıflandırması** (`classifyFcmResponse`):
+
+  | Durum | Sınıf | Token silinir mi |
+  |---|---|---|
+  | 200 | `basari` | — |
+  | 404 / `UNREGISTERED`, `SENDER_ID_MISMATCH` | `gecersiz_token` | evet |
+  | 400 `INVALID_ARGUMENT`, ihlal alanı `message.token` (ihlal bilgisi yoksa mesajda "registration token") | `gecersiz_token` | evet |
+  | 400 diğer (yük hatası) | `istek` → hata | hayır |
+  | 401, 403 (mismatch dışı), `THIRD_PARTY_AUTH_ERROR` | `yapilandirma` → hata, durdurur | hayır |
+  | 429 / `QUOTA_EXCEEDED` | `gecici` → hata, durdurur | hayır |
+  | 5xx, ağ, zaman aşımı | `gecici` → hata | hayır |
+
+  `decideOutcome`: en az bir `basari` → `gonderildi`; hepsi `gecersiz_token`
+  (ya da token listesi boş) → `cihaz_yok`; aksi `hata`, `p_hata` kısa kod
+  (`fcm:UNAVAILABLE`, `fcm:http_401`, `ag`, `denenmedi`; virgülle). Geçersiz
+  token'lar her üç sonuçta da `p_gecersiz_tokenlar` ile bildirilir. Hata
+  denemeleri `complete_notification`'ın geri çekilmesine (1, 2, 4, 8 dk;
+  5. hata kalıcı) tabidir.
+- **Mesaj**: `notification {title: baslik, body: govde}`, `data` (`veri`
+  değerleri string; obje/dizi JSON, null atlanır, FCM'in ayrılmış
+  anahtarları atlanır), Android `priority: high`, `ttl` = `gecerlilik_sonu`
+  − şimdi, `notification.channel_id` = `tur`; APNs `apns-expiration` =
+  `gecerlilik_sonu` (unix sn), `apns-priority: 10`.
+- **Android kanal adları** (B3 uygulamada AYNI adlarla kuracak):
+  `paket_cikti`, `teslim_hatirlatma` (`bildirim_turu` değerleriyle aynı).
+- **Testler**: `npx deno test supabase/functions/send-notifications/` ve
+  `npx deno check supabase/functions/send-notifications/index.ts` (sınıflandırma,
+  karar, data, ttl, mesaj, servis hesabı ayrıştırma, sabit zamanlı
+  karşılaştırma, JWT imzası test anahtarıyla doğrulanır).
+- **Deploy** (kullanıcı çalıştırır; sıra önemli):
+  1. `npx supabase secrets set BILDIRIM_CRON_SECRET=<sır> FIREBASE_SERVICE_ACCOUNT=<json ya da base64>`
+  2. `npx supabase functions deploy send-notifications --use-api`
+  3. SQL Editor'de Vault'a iki kayıt: `bildirim_proje_url`,
+     `bildirim_cron_secret` (ikincisi 1'deki sırla aynı)
+  4. `npx supabase db push`
+  5. SQL Editor'de `supabase/tests/postaci_check.sql` (ÖZET: 0 kaldı; Vault
+     kontrolü 3. adım yapılmadan KALIR). Betik gerçek sırlara dokunmaz.
+  6. Uçtan uca: token'lı test kullanıcısıyla favori işletmeye paket aç →
+     `notification_outbox` satırı `gonderildi`; yanlış sırla `curl` → 401.
+- **İzleme**: `select * from net._http_response order by created desc`
+  (Edge Function yanıtı: durum kodu ve sayaç); `cron.job_run_details`
+  (pg_cron çalıştırma günlüğü); `notification_outbox` `durum` /
+  `son_hata` / `deneme_sayisi`; Dashboard → Edge Functions → Logs
+  (`send-notifications: is=<id> sonuc=...`).
 
 İstemci modelleri: `Business` ve `BusinessMember` (`business/domain`), `Bag` (`bag/domain`;
 `businessId` ile işletmeye bağlı, liste/detay için işletme adı, kategori,
@@ -615,7 +713,7 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
 
 ## Mevcut durum (13.11.2026)
 Supabase geçişi TAMAMLANDI: tüm migration'lar (şema, RLS, okuma RPC'leri, 6a, 7a, 8a) push edildi, kontrol betiklerinin hepsi geçti, `delete-account` deploy edildi, cron işleri aktif; uygulama emülatörde Supabase modunda uçtan uca denendi (bkz. "Supabase geçişi" bölümü). Varsayılan mod hâlâ mock (`DATA_SOURCE`); ödeme mock.
-Bildirimler B2a (veritabanı: token'lar, ayarlar, kuyruk, "paket çıktı" trigger'ı, `teslim-hatirlatma` işi, postacı RPC'leri) YAZILDI ama push EDİLMEDİ ve `notifications_check.sql` henüz çalıştırılmadı; B2b (postacı Edge Function, cron → Edge Function) ve B3 (Dart) sırada (bkz. "Bildirimler (B2a)").
+Bildirimler B2a (veritabanı: token'lar, ayarlar, kuyruk, "paket çıktı" trigger'ı, `teslim-hatirlatma` işi, postacı RPC'leri) YAZILDI ama push EDİLMEDİ ve `notifications_check.sql` henüz çalıştırılmadı; B2b (postacı: `send-notifications` Edge Function + `bildirim-gonder` cron işi + Vault'tan okuyan tetikleyici, `postaci_check.sql`) da YAZILDI ama deploy/push EDİLMEDİ (bkz. "Bildirimler (B2b: postacı)" deploy sırası); B3 (Dart) sırada (bkz. "Bildirimler (B2a)").
 Aşağıdaki "Tamamlananlar" listesi mock modun özelliklerini anlatır (ayrıntı için ilgili feature'ın koduna ve testlerine bak):
 - Uygulama iskeleti: Riverpod, go_router, "Nane ve mercan" teması (Nunito gömülü),
   5 sekmeli alt bar (Keşfet, Ara, Siparişlerim, Favoriler, Profil).
@@ -1072,8 +1170,8 @@ telefon değiştirme, hesap silme.
 Sıradaki işler (Supabase dışı / sonraki aşamalar): gerçek ödeme (Aşama 2:
 iyzico/PayTR, `create_order` EXECUTE'unun Edge Function/webhook'a taşınması),
 iade akışı, işletme iptali, çalışan ekleme/çıkarma, admin paneli, push
-bildirimleri (B2a veritabanı yazıldı, push edilmedi; sırada B2b postacı Edge
-Function ve B3 Dart), ARB/freezed, e-posta değiştirme (gerekirse). Fiziksel cihazda
+bildirimleri (B2a veritabanı ve B2b postacı yazıldı, deploy/push edilmedi;
+sırada B3 Dart), ARB/freezed, e-posta değiştirme (gerekirse). Fiziksel cihazda
 kamera ile QR, konum ve SMS denemeleri hâlâ yapılmadı.
 
 ## Kod tarzı

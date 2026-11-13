@@ -402,6 +402,9 @@ deno_version = 2
 [functions.delete-account]
 verify_jwt = false
 
+[functions.send-notifications]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327
