@@ -16,13 +16,18 @@ class PersonalInfoForm extends StatefulWidget {
     required this.user,
     required this.onSave,
     this.readOnlyContact = false,
+    this.onChangePhone,
   });
 
   final AppUser user;
 
-  /// Telefon ve e-posta değiştirilemez (Supabase modunda; SMS/e-posta
-  /// doğrulamalı değişiklik sonraki aşamada). Boş e-posta alanı gizlenir.
+  /// Telefon ve e-posta bu formda düzenlenemez (Supabase modunda; telefon
+  /// SMS doğrulamalı ayrı akışla değişir, e-posta değişmez). Boş e-posta
+  /// alanı gizlenir.
   final bool readOnlyContact;
+
+  /// Verilirse telefon alanının altında "Numarayı değiştir" bağlantısı çıkar.
+  final VoidCallback? onChangePhone;
 
   /// Kaydetme sürerken buton döner; hata olursa çağıran mesaj gösterir.
   final Future<void> Function(PersonalInfo info) onSave;
@@ -84,9 +89,6 @@ class _PersonalInfoFormState extends State<PersonalInfoForm> {
             decoration: filledInputDecoration(
               label: 'Telefon',
               hint: '05xx xxx xx xx',
-              helperText: widget.readOnlyContact
-                  ? 'Telefon numarası şimdilik değiştirilemez (yakında).'
-                  : null,
             ),
             enabled: !widget.readOnlyContact,
             keyboardType: TextInputType.phone,
@@ -97,6 +99,15 @@ class _PersonalInfoFormState extends State<PersonalInfoForm> {
             ],
             validator: widget.readOnlyContact ? null : ProfileValidators.phone,
           ),
+          if (widget.onChangePhone != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: widget.onChangePhone,
+                style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+                child: const Text('Numarayı değiştir'),
+              ),
+            ),
           if (!widget.readOnlyContact || widget.user.email.isNotEmpty) ...[
             const SizedBox(height: 14),
             TextFormField(

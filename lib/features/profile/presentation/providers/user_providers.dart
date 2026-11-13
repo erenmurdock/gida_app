@@ -43,6 +43,17 @@ class CurrentUser extends AsyncNotifier<AppUser?> {
     if (ref.mounted) state = AsyncData(user);
   }
 
+  /// Profili sunucudan yeniden okur (ör. telefon değişikliğinden sonra).
+  /// Okuma sürerken önceki değer görünür kalır.
+  Future<void> reload() async {
+    ref.invalidateSelf();
+    try {
+      await future;
+    } on Object {
+      // Hata durumu `state`te; ekran yeniden deneme sunar.
+    }
+  }
+
   Future<void> deleteAccount() async {
     await _repository.deleteAccount();
     if (ref.mounted) state = const AsyncData(null);

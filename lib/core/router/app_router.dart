@@ -23,6 +23,8 @@ import '../../features/profile/presentation/location_screen.dart';
 import '../../features/profile/presentation/notification_settings_screen.dart';
 import '../../features/profile/presentation/payment_methods_screen.dart';
 import '../../features/profile/presentation/personal_info_screen.dart';
+import '../../features/profile/presentation/phone_change_code_screen.dart';
+import '../../features/profile/presentation/phone_change_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/profile/presentation/providers/user_providers.dart';
 import '../../features/search/presentation/search_screen.dart';
@@ -50,6 +52,10 @@ abstract final class AppRoutes {
   static const profileNotifications = '/profil/bildirimler';
   static const profileHelp = '/profil/yardim';
   static const profileLegal = '/profil/yasal';
+
+  /// Telefon değiştirme (yalnızca Supabase modunda): yeni numara → kod.
+  static const profilePhone = '/profil/telefon';
+  static const profilePhoneCode = '/profil/telefon/kod';
 
   /// İşletme başvurusu (müşteri modunda, alt barın üzerinde).
   static const businessApply = '/isletme-basvuru';
@@ -166,6 +172,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.orderDetail,
         builder: (context, state) =>
             OrderConfirmationScreen(orderId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: AppRoutes.profilePhone,
+        builder: (context, state) => const PhoneChangeScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.profilePhoneCode,
+        // Yeni numara `extra` ile gelir; yoksa (ör. uygulama yeniden açıldı)
+        // numara ekranına.
+        redirect: (context, state) =>
+            state.extra is String ? null : AppRoutes.profilePhone,
+        builder: (context, state) =>
+            PhoneChangeCodeScreen(phone: state.extra! as String),
       ),
       for (final (path, screen) in [
         (AppRoutes.profilePersonalInfo, const PersonalInfoScreen()),

@@ -19,5 +19,11 @@ class MockAuthRepository implements AuthRepository {
   Future<void> verifyOtp(String e164, String code) async {}
 
   @override
+  Future<void> requestPhoneChange(String e164) async {}
+
+  @override
+  Future<void> verifyPhoneChange(String e164, String code) async {}
+
+  @override
   Future<void> signOut() async {}
 }

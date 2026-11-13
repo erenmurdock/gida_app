@@ -2,7 +2,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/utils/phone_number.dart';
 import '../../bag/data/bag_row_mapper.dart';
+import '../domain/account_deletion_exception.dart';
 import '../domain/app_user.dart';
+import 'account_deletion_mapper.dart';
 import 'user_repository.dart';
 
 /// Supabase `users` tablosu. İstemci yalnızca kendi satırını okur ve yalnızca
@@ -47,10 +49,24 @@ class SupabaseUserRepository implements UserRepository {
     return _fromRow(row);
   }
 
+  /// `delete-account` Edge Function'ını çağırır (oturum token'ı istemciden
+  /// otomatik gider). Reddedilirse [AccountDeletionException]; başarıda yerel
+  /// oturum kapatılır (sunucu kullanıcıyı sildiği için ağa çıkılmaz).
   @override
-  Future<void> deleteAccount() => throw UnsupportedError(
-    'Hesap silme henüz yok (Edge Function sonraki aşamada).',
-  );
+  Future<void> deleteAccount() async {
+    try {
+      await _client.functions.invoke('delete-account');
+    } on FunctionException catch (error) {
+      throw accountDeletionExceptionFromFunction(error);
+    } on Object {
+      throw const AccountDeletionException(AccountDeletionKind.failed);
+    }
+    try {
+      await _client.auth.signOut(scope: SignOutScope.local);
+    } on Object {
+      // Hesap silindi; yerel temizlik hatası kullanıcıya hata olarak gösterilmez.
+    }
+  }
 
   @override
   Future<void> signOut() => _client.auth.signOut();

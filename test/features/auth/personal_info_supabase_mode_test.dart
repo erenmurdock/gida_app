@@ -4,9 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'fake_auth_repository.dart';
 
 void main() {
-  testWidgets('Supabase modunda telefon salt okunur, hesap silme "yakında"', (
-    tester,
-  ) async {
+  testWidgets('Supabase modunda telefon formda kilitli; değiştirme ve hesap '
+      'silme ayrı akışlarla açık', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -27,8 +26,8 @@ void main() {
     expect(find.text('+90 532 123 45 67'), findsOneWidget);
     expect(find.text('E-posta'), findsNothing);
 
-    await tester.tap(find.text('Hesabımı sil (yakında)'));
-    await tester.pump();
-    expect(find.text('Hesap silme yakında eklenecek.'), findsOneWidget);
+    expect(find.text('Numarayı değiştir'), findsOneWidget);
+    expect(find.text('Hesabımı sil'), findsOneWidget);
+    expect(find.textContaining('yakında'), findsNothing);
   });
 }

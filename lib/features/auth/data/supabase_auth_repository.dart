@@ -44,6 +44,28 @@ class SupabaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> requestPhoneChange(String e164) async {
+    try {
+      await _client.auth.updateUser(UserAttributes(phone: e164));
+    } on Object catch (error) {
+      throw mapAuthError(error);
+    }
+  }
+
+  @override
+  Future<void> verifyPhoneChange(String e164, String code) async {
+    try {
+      await _client.auth.verifyOTP(
+        phone: e164,
+        token: code,
+        type: OtpType.phoneChange,
+      );
+    } on Object catch (error) {
+      throw mapAuthError(error);
+    }
+  }
+
+  @override
   Future<void> signOut() async {
     try {
       await _client.auth.signOut();
@@ -73,6 +95,9 @@ AuthFailure mapAuthError(Object error) {
         code == 'over_request_rate_limit' ||
         error.statusCode == '429') {
       return const AuthFailure(AuthFailureKind.tooManyRequests);
+    }
+    if (code == 'phone_exists') {
+      return const AuthFailure(AuthFailureKind.phoneInUse);
     }
     if (code == 'validation_failed' || code == 'phone_not_found') {
       return const AuthFailure(AuthFailureKind.invalidPhone);

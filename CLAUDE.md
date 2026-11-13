@@ -388,7 +388,7 @@ Kaynak: `supabase/migrations/*_account_and_jobs.sql`, Edge Function
 `supabase/functions/delete-account/index.ts`; kontrol betiği
 `supabase/tests/account_jobs_check.sql` (aynı düzen). Tüm fonksiyonlar
 security definer, `search_path = ''`; hiçbirinin EXECUTE'u anon/
-authenticated'da yok. Dart tarafı 8b'de.
+authenticated'da yok. Dart tarafı 8b'de bağlandı (bkz. "Aşama 8b").
 
 - **Zamanlanmış işler** (pg_cron, `pg_catalog`'a kurulu; işler adla kurulur,
   aynı adla `cron.schedule` günceller; zamanlar UTC; işi postgres çalıştırır):
@@ -535,7 +535,8 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
 3. İşletme istatistikleri, kurtarılan yemek sayacı, kampanyalar.
 
 ## Mevcut durum (13.11.2026)
-Tamamlananlar (hepsi mock veriyle çalışır; ayrıntı için ilgili feature'ın koduna ve testlerine bak):
+Supabase geçişi TAMAMLANDI: tüm migration'lar (şema, RLS, okuma RPC'leri, 6a, 7a, 8a) push edildi, kontrol betiklerinin hepsi geçti, `delete-account` deploy edildi, cron işleri aktif; uygulama emülatörde Supabase modunda uçtan uca denendi (bkz. "Supabase geçişi" bölümü). Varsayılan mod hâlâ mock (`DATA_SOURCE`); ödeme mock.
+Aşağıdaki "Tamamlananlar" listesi mock modun özelliklerini anlatır (ayrıntı için ilgili feature'ın koduna ve testlerine bak):
 - Uygulama iskeleti: Riverpod, go_router, "Nane ve mercan" teması (Nunito gömülü),
   5 sekmeli alt bar (Keşfet, Ara, Siparişlerim, Favoriler, Profil).
 - Keşfet: konum başlığı, aktif sipariş kartı, kategori filtresi, yakındaki/yeni paketler.
@@ -565,7 +566,7 @@ Tamamlananlar (hepsi mock veriyle çalışır; ayrıntı için ilgili feature'ı
   önbellek hatası bu yüzden önlenir; regresyon testi `bag_sale_status_test.dart`).
 - Ortak parçalar: `core/widgets/` (onay diyaloğu, boş durum, kesik çizgili çerçeve,
   form alanı), `core/map/`, `core/utils/` (formatters, geo, turkey_time, turkish_text).
-- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (395 test, auth ve Supabase eşleyici testleri dahil;
+- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (425 test, auth ve Supabase eşleyici testleri dahil;
   tüm paket ~110 sn, derleme dahil; 300 sn timeout yeterli).
 
 Supabase iskeleti (yalnızca bağlantı): `supabase_flutter` ekli; `AppConfig`
@@ -580,7 +581,7 @@ Okuma RPC'leri ve görünümleri yazıldı (`*_read_rpcs.sql`, kontrol:
 `supabase/tests/read_rpcs_check.sql`). Sipariş RPC'leri (Aşama 6a) yazıldı
 (`*_order_rpcs.sql`: `create_order`, `cancel_order`, `my_orders`, `orders.adet`;
 kontrol: `supabase/tests/order_rpcs_check.sql`; bkz. "Sipariş RPC'leri");
-push edilip gerçek veritabanında çalıştırılmadı; Dart tarafına 6b'de bağlandı.
+push edildi, kontrol betiği geçti; Dart tarafına 6b'de bağlandı.
 Repository provider'ları: auth, kullanıcı (`users`), paket ve işletme OKUMA,
 favoriler ve müşteri sipariş akışı Supabase'e bağlı (`isSupabaseModeProvider`
 ile seçilir); ödeme ve işletme paneli hâlâ mock (aşağıya bak).
@@ -634,11 +635,10 @@ seçer, oturum değişince yeniden kurulur).
 - İşletme tarafı Aşama 7'de bağlandı: panel 7b-1, `verifyPickup` ve başvuru
   7b-2 (bkz. ilgili bölümler). İşletme moduna Supabase'de, `make_owner_dev.sql`
   ile üye yapılmış kullanıcıyla girilebilir.
-- Gerçek veritabanına karşı doğrulanmadı (testler ağsız:
-  `test/features/orders/supabase_order_repository_test.dart`, `http`
-  `MockClient`). Özellikle `create_order` dönüşünün (JSON uuid metni) ve
-  `cancel_order`'ın (void, 204) PostgREST'te beklenen biçimde döndüğü gerçek
-  istekle denenmeli.
+- Birim testleri ağsızdır (`test/features/orders/supabase_order_repository_test.dart`,
+  `http` `MockClient`); gerçek veritabanına karşı emülatörde uçtan uca
+  denendi (sipariş, iptal, puan çalışıyor; `create_order`/`cancel_order`
+  dönüşleri beklendiği gibi).
 - Test timeout kuralı (300 sn) korundu: tüm paket ~110 sn sürüyor, kural hâlâ
   yetiyor; yalnızca soğuk derlemede (ilk `flutter analyze` ~3 dk) sınıra
   yaklaşılabilir.
@@ -676,8 +676,9 @@ doğrudan, sütunlar açık; `add_bag_quantity`; `bag_listings` okuması). Mod
   `interval '1 month'` gibi); gelmedi kazanca dahil; mock `updateBag` satış
   sonrası fiyat/saat değişikliğinde `BagLockedAfterSaleException`.
 - Kalan farklar: sunucu "günde 1 paket"i zorlamaz, istemci `publishBag`
-  `StateError` ile sınırlar. Gerçek veritabanına karşı doğrulanmadı (testler
-  ağsız: `supabase_business_test.dart`, `mock_business_rules_test.dart`).
+  `StateError` ile sınırlar. Birim testleri ağsız
+  (`supabase_business_test.dart`, `mock_business_rules_test.dart`); panel,
+  adet ekleme ve kazanç gerçek veritabanına karşı emülatörde denendi.
 
 Aşama 7b-2 (teslim doğrulama ve başvuru):
 - `SupabaseOrderRepository.verifyPickup` → `verify_pickup`. QR içeriği
@@ -719,11 +720,12 @@ Aşama 7b-2 (teslim doğrulama ve başvuru):
   gösterir; kullanıcı alanı değiştirince hata kalkar. GB006 mesajı alttaki
   hata satırında. Başvuru sonrası "Başvurun alındı" ve `watchMyBusinesses`
   yoklaması 7b-1'deki gibi; onay `supabase/admin/isletme_onay.sql` ile.
-- Gerçek veritabanına karşı doğrulanmadı (testler ağsız: `http` `MockClient`;
+- Birim testleri ağsız (`http` `MockClient`;
   `supabase_pickup_test.dart`, `supabase_apply_test.dart`,
   `application_server_errors_test.dart`, mock kilit testleri
   `pickup_verification_test.dart`). `verify_pickup` bileşik tipinin PostgREST
-  `rpc`'de tek JSON nesnesi döndüğü varsayıldı; gerçek istekle denenmeli.
+  `rpc`'de tek JSON nesnesi döndüğü varsayımı gerçek istekle doğrulandı
+  (elle kodla teslim emülatörde çalışıyor).
 
 Aşama 5b (favoriler): `SupabaseFavoritesRepository` (`favorites` tablosu,
 sütunlar açık: `favoriteColumns`; `getFavorites` tek sorgu; `toggleFavorite`
@@ -762,9 +764,9 @@ Aşama 4 (telefonla giriş, OTP) yazıldı — `DATA_SOURCE=supabase` iken gerç
   çıkışta uygulama modu müşteriye döner. Mock modda redirect hiçbir şey
   yapmaz (hep girişli, ad dolu).
 - `SupabaseUserRepository`: kendi `users` satırını okur, yalnızca `ad`'ı
-  günceller. Supabase modunda profilde telefon/e-posta salt okunur, "Hesabımı
-  sil" "yakında"; "Çıkış yap" gerçekten çıkış yapar (mock modda yalnızca
-  SnackBar).
+  günceller. Supabase modunda profilde telefon formda salt okunur ("Numarayı
+  değiştir" ayrı akış, 8b), e-posta yok/gizli; "Hesabımı sil" gerçek (8b);
+  "Çıkış yap" gerçekten çıkış yapar (mock modda yalnızca SnackBar).
 - GEÇİCİ DURUM (Aşama 6b sonrası): Supabase modunda giriş, profil
   (`users.ad`), paket (yakındaki, arama, detay), işletme (müşteri tarafı
   `getBusinessById`) okuması, favoriler ve müşteri sipariş akışı (rezervasyon,
@@ -777,11 +779,58 @@ Aşama 4 (telefonla giriş, OTP) yazıldı — `DATA_SOURCE=supabase` iken gerç
     ve teslim doğrulama 7b-2'de bağlandı (bkz. "Aşama 7b-2").
   - Mock verideki `user-1` ve Moda Fırını sahipliği gerçek kullanıcıyla
     eşleşmez (`make_owner_dev.sql` yalnızca veritabanını etkiler).
-  - Paket/işletme okuması gerçek Supabase'e karşı çalıştırılıp doğrulanmadı
-    (testler ağsız: satır→model eşleyiciler, RPC parametreleri).
+  - Paket/işletme okuması gerçek Supabase'e karşı emülatörde doğrulandı
+    (birim testleri ağsız: satır→model eşleyiciler, RPC parametreleri).
 - Ön koşul (kodla çözülmez): Supabase Dashboard → Authentication → Phone'da SMS
   sağlayıcısı (Twilio vb.) açılmalı ya da geliştirmede test numarası/OTP
   tanımlanmalı; `config.toml`'da `[auth.sms] enabled = false`.
+
+Aşama 8b (hesap silme ve telefon değiştirme, Supabase modu):
+- Hesap silme: `SupabaseUserRepository.deleteAccount` →
+  `client.functions.invoke('delete-account')` (supabase_flutter functions
+  istemcisi; oturum token'ı otomatik gider). Başarıda `auth.signOut(scope:
+  local)`: yerel oturum hemen kapanır, `authUserProvider` null olur, router
+  giriş ekranına yönlendirir; oturuma bağlı provider'lar (profil, siparişler,
+  favoriler) oturum değişince yeniden kurulur, işletme modu müşteriye döner.
+  gotrue yerel çıkıştan sonra sunucuya da çıkış atar; kullanıcı silinmiş
+  olduğundan 401/403/404 yok sayılır, başka hata `deleteAccount`'ta yutulur.
+- Hata eşleme saf: `profile/data/account_deletion_mapper.dart`
+  (`accountDeletionExceptionFromFunction(FunctionException)`; `details`
+  harita ya da JSON metni): GC002 → `AccountDeletionException(activeOrders,
+  count: detail.aktif_siparis)` ("Teslim bekleyen N siparişin var. ... teslim
+  al ya da iptal et."), GC003 → `ownsBusiness` (`detail.isletme_sayisi`;
+  "Tek sahibi olduğun N işletme var. ... destek ekibiyle iletişime geç.");
+  GC001, `silme_basarisiz`, `yapilandirma`, bilinmeyen gövde, ağ hatası →
+  `failed` ("Hesabın silinemedi. Tekrar dene."). `detail` eksik/bozuksa sayı 0
+  ve mesaj sayısız söylenir. Onay diyaloğu (`showDeleteAccountDialog`) aynı;
+  ekran istisnanın mesajını SnackBar'da gösterir, oturum açık kalır.
+- Telefon değiştirme (`/profil/telefon` → `/profil/telefon/kod`, Kişisel
+  bilgiler'deki "Numarayı değiştir"): `AuthRepository.requestPhoneChange`
+  (`auth.updateUser(UserAttributes(phone))`; yeniden gönderme de aynı çağrı) ve
+  `verifyPhoneChange` (`verifyOTP(type: OtpType.phoneChange)`). Numara kod
+  doğrulanana kadar değişmez. Giriş akışının görünümleri paylaşılır:
+  `auth/presentation/widgets/phone_entry_view.dart` (`PhoneEntryView`) ve
+  `code_entry_view.dart` (`CodeEntryView`, 60 sn yeniden gönderme dahil);
+  `PhoneScreen`/`CodeScreen` ve `PhoneChangeScreen`/`PhoneChangeCodeScreen`
+  yalnızca ne çağrılacağını verir.
+- Hatalar (`mapAuthError` → `AuthFailure`): `phone_exists` → `phoneInUse`
+  ("Bu numara başka bir hesapta kayıtlı."), aynı numara istemcide
+  `samePhone` (SMS gönderilmez), `otp_expired` → `expiredCode` (yanlış ve
+  süresi geçmiş kod aynı), 429/rate limit → `tooManyRequests`, ağ → `network`.
+- Başarıdan sonra `context.go(profilePersonalInfo)` ile Kişisel bilgiler'e
+  dönülür, ardından `CurrentUser.reload()` profili yeniden okur
+  (`users.telefon`'u sunucu trigger'ı günceller; `authUserProvider` kimliği
+  değişmediği için profil kendiliğinden yenilenmez). DİKKAT: imperatif
+  `pop` + profil okuması (router yenilemesi) birlikte ekran yığınını eski
+  konuma geri döndürüyordu; bu yüzden `go` kullanılır, `pop` değil.
+- İşletme paneli teslim bekleyenler satırı: kod yoksa (Supabase'de işletmeye
+  kod gelmez) "kod sonu" hiç gösterilmez ("2 paket"); kod varsa "1 paket ·
+  kod sonu 207".
+- Mock mod değişmedi. Testler ağsız: `account_deletion_test.dart` (eşleme,
+  `FakeSupabase` ile Edge Function isteği ve çıkış, ekran), `phone_change_test.dart`
+  (istek biçimi, hata eşleme, akış), `pending_pickups_section_test.dart`;
+  ortak sahte istemci `test/features/auth/supabase_test_client.dart`.
+  `FakeAuthRepository` telefon değiştirme çağrılarını kaydeder.
 
 Android derleme notu: `compileSdk` 37 kullanılıyor; `android/gradle.properties`
 içinde `-Xmx4G` (Gradle JVM belleği) ayarlı. Bu ikisini düşürme.
@@ -821,9 +870,8 @@ Test kuralları:
   (test derleme çıktıları yazılamıyordu).
 
 Bilinen eksikler:
-- Backend yok: Supabase, auth ve gerçek veri eklenmedi; tüm veri mock.
-  Sipariş kontrolleri ve `kalan_adet` güncellemesi Supabase'de tek bir RPC
-  içinde atomik yapılmalı (bkz. `MockOrderRepository` yorumu). Gerçek
+- Mock modda tüm veri mock; Supabase modu tamamlandı (sipariş kontrolleri
+  ve `kalan_adet` güncellemesi `create_order` RPC'sinde atomik). Gerçek
   ödemede akış sunucuya taşınacak (paket ayır → iyzico/PayTR → webhook ile
   kesinleştir); şimdilik istemci "öde → sipariş oluştur → hata olursa iade"
   sırasını izliyor.
@@ -833,17 +881,16 @@ Bilinen eksikler:
   ekleme/çıkarma RPC'si. Bu yüzden onaylı işletmenin tek sahibi hesabını
   silemez (GC003); şimdilik admin işi.
   Aşama 8a (gelmedi işi, temizlik, auth → users senkronu, hesap silme
-  kontrolleri, `delete-account` Edge Function) yazıldı ama push/deploy
-  EDİLMEDİ ve gerçek veritabanında çalıştırılmadı; Edge Function yerelde
-  derlenmedi (Deno yok), ilk deploy'da denenmeli. Varsayımlar:
-  pg_cron'un migration'la kurulabildiği, postgres'in `auth.users`'ta
-  trigger kurup satır silebildiği, `SUPABASE_SECRET_KEYS`'in ortamda olduğu.
+  kontrolleri, `delete-account` Edge Function) yazıldı, push/deploy
+  edildi: migration push edildi, `account_jobs_check.sql` geçti,
+  `delete-account` deploy edildi, cron işleri (`gelmedi-isaretle`,
+  `gunluk-temizlik`) aktif; hesap silme emülatörde çalışıyor.
   `create_order`/`cancel_order`/`my_orders` yazıldı (6a) ve istemci
   `SupabaseOrderRepository` ile bağlandı (6b). İşletme RPC'leri yazıldı
   (7a: başvuru, onay/ret, `my_businesses`, `business_orders`,
   `business_earnings`, `business_follower_count`, `add_bag_quantity`,
-  `verify_pickup`, paket kuralları trigger'ı) ama push edilip gerçek
-  veritabanında ÇALIŞTIRILMADI; Dart'a panel tarafı 7b-1'de bağlandı,
+  `verify_pickup`, paket kuralları trigger'ı) push edildi ve
+  `business_rpcs_check.sql` geçti; Dart'a panel tarafı 7b-1'de bağlandı,
   `apply` ve `verify_pickup` 7b-2'de bağlandı. Okuma RPC'lerini
   paket/işletme okuması kullanıyor (Aşama 5a), favoriler tabloyu doğrudan
   kullanıyor (5b).
@@ -862,8 +909,8 @@ Bilinen eksikler:
     Supabase'de onay/ret SQL Editor'den (`supabase/admin/isletme_onay.sql`);
     ret gerekçesi saklanmıyor, başvurana bildirim yok.
   - Teslim doğrulama mock'ta istemcide (üyelik kontrolü yok); Supabase
-    `verify_pickup` yazıldı (7a), istemci 7b-2'de bağlandı (gerçek
-    veritabanına karşı denenmedi). Gelmedi mock'ta yalnızca okumada
+    `verify_pickup` yazıldı (7a), istemci 7b-2'de bağlandı (emülatörde
+    gerçek veritabanına karşı çalışıyor). Gelmedi mock'ta yalnızca okumada
     hesaplanıyor; Supabase'de 15 dk'lık iş tabloya yazar (8a). İşletme iptali
     (`iptal_isletme`) arayüzü ve RPC'si yok.
   - `verify_pickup` / paket kuralları: eşzamanlılık (advisory kilit, FOR
@@ -891,13 +938,12 @@ Bilinen eksikler:
   (Supabase modunda kalıcı).
 - Mock modda gerçek giriş yok: tek mock kullanıcı. Mock'ta "Çıkış yap"
   yalnızca SnackBar gösterir; hesap silme yalnızca mock kullanıcıyı siler.
-  Supabase modunda giriş gerçek, ama hesap silme ve telefon/e-posta
-  değiştirme ARAYÜZDE yok ("Yakında"; 8b): sunucu tarafı hazır (8a:
-  `delete-account` Edge Function, `auth.users` → `public.users` senkronu).
-  Telefon değişikliği SMS, e-posta değişikliği doğrulama e-postası ister.
-  Supabase yanlış ve süresi geçmiş SMS kodu için aynı
-  hatayı (`otp_expired`) döndürür; ekranda tek mesajla anlatılır. Giriş
-  gerçek cihazda ve gerçek SMS ile doğrulanmadı.
+  Supabase modunda giriş, hesap silme ve telefon değiştirme
+  arayüzde gerçek (8b); e-posta değiştirme YOK (telefonla giriş; e-posta alanı
+  salt okunur, boşsa gizli). Giriş, hesap silme ve telefon değiştirme
+  emülatörde gerçek sunucuya karşı denendi, çalışıyor (fiziksel cihazda
+  denenmedi). Supabase yanlış ve süresi geçmiş SMS kodu için aynı
+  hatayı (`otp_expired`) döndürür; ekranda tek mesajla anlatılır.
 - Profil bilgileri, bildirim tercihleri ve konum tercihi yalnızca bellekte.
   Bildirim tercihleri push gönderimine bağlı değil (2. aşama).
 - "Kart ekle" ve ödeme yöntemi "Değiştir" işlevsiz ("Yakında"). KVKK ve
@@ -911,8 +957,8 @@ Bilinen eksikler:
 - Puan mock modda yalnızca bellekte (`Order.rating`); Supabase modunda
   `reviews` insert'i (6b). Yazılı yorum 2. aşamada.
 - Favoriler Supabase modunda kalıcı (`favorites`), mock modda yalnızca
-  bellekte. Supabase'deki favori okuma/yazma gerçek veritabanına karşı
-  doğrulanmadı (testler ağsız). "Paket çıkınca bildirim" anahtarı yalnızca
+  bellekte. Supabase'deki favori okuma/yazma emülatörde gerçek
+  veritabanına karşı çalışıyor (birim testleri ağsız). "Paket çıkınca bildirim" anahtarı yalnızca
   tercihi kaydeder; push bildirimi 2. aşamada.
 - Giriş ekranlarının (`features/auth/presentation`: telefon, kod, ad) tasarımı
   GEÇİCİDİR, ileride yenilenecek. Mantık repository/provider katmanında
@@ -932,18 +978,22 @@ Bilinen eksikler:
   ayarlanmadı; yalnızca `openAppSettings` kullanılıyor), konum izni, harita karoları ve konum seçme iğnesi gerçek
   cihazda doğrulanmadı.
 
-Sıradaki adım: Supabase'e geçiş (mock repository'lerin gerçek uygulamalarla
-değiştirilmesi). Kapsam: şema ✓, RLS ✓, okuma RPC'leri ✓, auth (telefon OTP) ✓,
-paket/işletme OKUMA repository'leri ✓ (Aşama 5a), favori repository'si ✓
-(Aşama 5b), sipariş RPC'leri ✓ (Aşama 6a: `create_order`, `cancel_order`,
-`my_orders`), Supabase sipariş repository'si ✓ (6b), işletme RPC'leri ✓ (Aşama 7a:
-başvuru, onay/ret, panel okumaları, kazanç, paket kuralları, `verify_pickup`;
-push edilmedi), işletme paneli Dart'a bağlandı (7b-1 ✓), başvuru ve
-`verify_pickup` Dart'a bağlandı (7b-2 ✓), gelmedi işi + temizlik + auth
-senkronu + hesap silme sunucu tarafı ✓ (Aşama 8a; push/deploy edilmedi).
-Sırada: 8b (Dart: hesap silme ve telefon değiştirme arayüzü; GC kodlarının
-istemci eşlemesi) ve 6a/7a/8a migration'larının push edilip gerçek
-veritabanına karşı denenmesi.
+Supabase geçişi TAMAMLANDI: şema ✓, RLS ✓, okuma RPC'leri ✓, auth (telefon
+OTP) ✓, paket/işletme okuma ✓ (5a), favoriler ✓ (5b), müşteri sipariş akışı ✓
+(6a/6b), işletme RPC'leri ve paneli ✓ (7a/7b-1/7b-2), gelmedi işi + temizlik +
+auth senkronu + hesap silme ✓ (8a), hesap silme ve telefon değiştirme
+arayüzü ✓ (8b). Tüm migration'lar push edildi; `rls_check`, `read_rpcs_check`,
+`order_rpcs_check`, `business_rpcs_check`, `account_jobs_check` 0 KALDI ile
+geçti; `delete-account` deploy edildi; cron işleri aktif. Emülatörde
+Supabase modunda uçtan uca denendi: giriş, Keşfet/Ara/detay, favoriler,
+sipariş/iptal, işletme paneli, adet ekleme, elle kodla teslim, kazanç, puan,
+telefon değiştirme, hesap silme.
+
+Sıradaki işler (Supabase dışı / sonraki aşamalar): gerçek ödeme (Aşama 2:
+iyzico/PayTR, `create_order` EXECUTE'unun Edge Function/webhook'a taşınması),
+iade akışı, işletme iptali, çalışan ekleme/çıkarma, admin paneli, push
+bildirimleri, ARB/freezed, e-posta değiştirme (gerekirse). Fiziksel cihazda
+kamera ile QR, konum ve SMS denemeleri hâlâ yapılmadı.
 
 ## Kod tarzı
 - `flutter analyze` uyarısız olmalı; `dart format` uygulanmış olmalı.

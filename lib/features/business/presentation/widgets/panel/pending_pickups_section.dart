@@ -125,7 +125,10 @@ class _PickupRow extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${order.quantity} paket · kod sonu $codeEnd',
+                    // Supabase'de işletme tarafına kod gelmez: "kod sonu" yok.
+                    codeEnd.isEmpty
+                        ? '${order.quantity} paket'
+                        : '${order.quantity} paket · kod sonu $codeEnd',
                     style: textTheme.bodySmall?.copyWith(
                       color: AppColors.textSecondary,
                     ),

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/error_retry.dart';
 import '../../auth/presentation/providers/auth_providers.dart';
+import '../domain/account_deletion_exception.dart';
 import 'providers/user_providers.dart';
 import 'widgets/danger_text_button.dart';
 import 'widgets/delete_account_dialog.dart';
@@ -47,7 +48,10 @@ class PersonalInfoScreen extends ConsumerWidget {
       await ref.read(currentUserProvider.notifier).deleteAccount();
       if (!context.mounted) return;
       _showMessage(context, 'Hesabın silindi.');
+      // Supabase'de oturum kapandı; router giriş ekranına yönlendirir.
       context.go(AppRoutes.profile);
+    } on AccountDeletionException catch (error) {
+      if (context.mounted) _showMessage(context, error.message);
     } on Object {
       if (context.mounted) {
         _showMessage(context, 'Hesabın silinemedi. Tekrar dene.');
@@ -78,20 +82,15 @@ class PersonalInfoScreen extends ConsumerWidget {
                   PersonalInfoForm(
                     user: user,
                     readOnlyContact: supabaseMode,
+                    onChangePhone: supabaseMode
+                        ? () => context.push(AppRoutes.profilePhone)
+                        : null,
                     onSave: (info) => _save(context, ref, info),
                   ),
                   const SizedBox(height: 32),
                   DangerTextButton(
-                    label: supabaseMode
-                        ? 'Hesabımı sil (yakında)'
-                        : 'Hesabımı sil',
-                    // Supabase'de silme bir Edge Function ister (sonraki aşama).
-                    onPressed: supabaseMode
-                        ? () => _showMessage(
-                            context,
-                            'Hesap silme yakında eklenecek.',
-                          )
-                        : () => _deleteAccount(context, ref),
+                    label: 'Hesabımı sil',
+                    onPressed: () => _deleteAccount(context, ref),
                   ),
                 ],
               ),

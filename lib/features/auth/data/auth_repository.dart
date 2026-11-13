@@ -16,5 +16,14 @@ abstract interface class AuthRepository {
   /// Başarılı olursa oturum açılır ve [authStateChanges] yayın yapar.
   Future<void> verifyOtp(String e164, String code);
 
+  /// Oturumlu kullanıcının numarasını değiştirmek için [e164]'e kod gönderir
+  /// (aynı çağrı yeniden göndermede de kullanılır). Numara kod doğrulanana
+  /// kadar değişmez.
+  Future<void> requestPhoneChange(String e164);
+
+  /// [requestPhoneChange] ile gelen kodu doğrular; başarılıysa numara
+  /// değişir (oturum aynı kalır).
+  Future<void> verifyPhoneChange(String e164, String code);
+
   Future<void> signOut();
 }

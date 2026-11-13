@@ -54,6 +54,31 @@ class FakeAuthRepository implements AuthRepository {
     _emit(SignedInUser(id: 'u-1', phone: e164.substring(1)));
   }
 
+  /// Telefon değiştirme: kod gönderilen ve doğrulanan numaralar.
+  final phoneChangeSentTo = <String>[];
+  final phoneChangeVerified = <String>[];
+  AuthFailure? phoneChangeSendFailure;
+  AuthFailure? phoneChangeVerifyFailure;
+
+  @override
+  Future<void> requestPhoneChange(String e164) async {
+    final failure = phoneChangeSendFailure;
+    if (failure != null) throw failure;
+    phoneChangeSentTo.add(e164);
+  }
+
+  @override
+  Future<void> verifyPhoneChange(String e164, String code) async {
+    final failure = phoneChangeVerifyFailure;
+    if (failure != null) throw failure;
+    if (code != validCode) throw const AuthFailure(AuthFailureKind.expiredCode);
+    phoneChangeVerified.add(e164);
+    // Gerçekte `public.users.telefon`'u sunucu trigger'ı günceller.
+    onPhoneChanged?.call(e164);
+  }
+
+  void Function(String e164)? onPhoneChanged;
+
   @override
   Future<void> signOut() async {
     signOutCalls++;
