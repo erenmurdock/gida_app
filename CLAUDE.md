@@ -119,8 +119,9 @@ iptal_isletme|gelmedi), `odeme_yontemi` (online|teslimde), `odeme_durumu`
 - users(id → auth.users on delete cascade, ad, telefon, email, is_admin not
   null default false) — rol alanı yok. Satırı `auth.users` insert trigger'ı
   (`handle_new_user`, security definer) oluşturur; e-posta/telefon auth'tan,
-  ad `raw_user_meta_data.ad`'dan. Auth'taki sonraki değişiklikler henüz
-  senkronlanmaz.
+  ad `raw_user_meta_data.ad`'dan. Auth'taki sonraki telefon/e-posta
+  değişikliği `handle_user_contact_change` trigger'ıyla senkronlanır (8a);
+  `ad` senkronlanmaz.
 - businesses(id, ad, adres, konum geography(Point,4326) + GIST, kategori not
   null, durum default beklemede, commission_rate numeric(5,4) 0..1 default
   0.15, free_until, onay_zamani) — yalnızca herkese açılabilecek alanlar.
@@ -261,7 +262,8 @@ tarafı Aşama 7'de.
   RLS'i satırı gizler; müşteri yine de KENDİ geçmişini görür. Süzgeç
   `o.user_id = auth.uid()`; işletme üyesi müşterinin kodunu buradan da göremez.
 - `gorunen_durum`: `durum = odendi` ve şimdi ≥ teslim_bitis → `gelmedi`
-  (tablo güncellenmez; zamanlanmış iş Aşama 8). İstemci bunu kullanır.
+  (okuma tabloyu güncellemez; `gelmedi-isaretle` işi 15 dk'da bir aynı
+  koşulla yazar, bkz. "Hesap ve zamanlanmış işler"). İstemci bunu kullanır.
   `cancel_order` da böyle siparişi aktif saymaz.
 - Puan verme RPC'siz: `reviews` insert (RLS: kendi `teslim_edildi`
   siparişi). 23505 → `AlreadyRatedException`, 42501 →
@@ -380,6 +382,79 @@ bağlı (panel 7b-1, `apply`/`verify_pickup` 7b-2). Üyelik kontrolü `private.r
 | GB011 | paket: satış başladı, fiyat/saat değişemez |
 | GB012 | paket yok (`add_bag_quantity`) |
 | 22023 | geçersiz parametre (oran, aralık, adet) |
+
+### Hesap ve zamanlanmış işler (Aşama 8a)
+Kaynak: `supabase/migrations/*_account_and_jobs.sql`, Edge Function
+`supabase/functions/delete-account/index.ts`; kontrol betiği
+`supabase/tests/account_jobs_check.sql` (aynı düzen). Tüm fonksiyonlar
+security definer, `search_path = ''`; hiçbirinin EXECUTE'u anon/
+authenticated'da yok. Dart tarafı 8b'de.
+
+- **Zamanlanmış işler** (pg_cron, `pg_catalog`'a kurulu; işler adla kurulur,
+  aynı adla `cron.schedule` günceller; zamanlar UTC; işi postgres çalıştırır):
+
+  | İş | Takvim | Fonksiyon | Ne yapar |
+  |---|---|---|---|
+  | `gelmedi-isaretle` | `*/15 * * * *` | `private.mark_no_shows()` → güncellenen sayı | `durum = odendi` ve `now() >= teslim_bitis` → `gelmedi`. `odeme_durumu` DEĞİŞMEZ (online `alindi`, teslimde `bekliyor`); stok geri verilmez. İdempotent |
+  | `gunluk-temizlik` | `30 0 * * *` (03:30 TR) | `private.purge_old_records()` | `pickup_attempts` 30 günden eski; `cron.job_run_details` 7 günden eski |
+
+  İşin koşulu `gorunen_durum` türetmesiyle birebir aynıdır: `my_orders`,
+  `business_orders`, `business_earnings`, `verify_pickup` (`suresi_gecti`),
+  `cancel_order` (GA009) işten önce ve sonra aynı sonucu verir. Türetme
+  kaldırılmaz (iş 15 dk gecikebilir). İşleri görmek: `select * from cron.job;`,
+  geçmiş: `cron.job_run_details`.
+- **auth → users senkronu**: `public.handle_user_contact_change`
+  (`on_auth_user_contact_changed`, `after update of email, phone on
+  auth.users`) `public.users.email/telefon`'u günceller. Auth bu sütunları
+  yalnızca doğrulama sonrası yazar. İstemci bu alanları yazamaz (GRANT yok).
+- **Hesap silme**: istemci Edge Function'ı çağırır
+  (`POST /functions/v1/delete-account`, `Authorization: Bearer <access
+  token>`, gövde yok). Fonksiyon token'ı `auth.getUser` ile doğrular (kapıdaki
+  kontrol kapalı: `config.toml` `[functions.delete-account] verify_jwt =
+  false`), `account_deletion_check(p_user_id)` RPC'sini (EXECUTE yalnızca
+  `service_role`) çağırır, sonra `auth.admin.deleteUser` ile YALNIZCA o
+  kullanıcıyı siler. Gizli anahtar fonksiyon ortamında hazırdır
+  (`SUPABASE_SECRET_KEYS` JSON sözlüğünün `default`'u; yoksa eski
+  `SUPABASE_SERVICE_ROLE_KEY`); `secrets set` gerekmez, istemciye asla verilmez.
+  - Kurallar tek yerde: `private.account_deletion_blocker`. Aynı kontrol
+    `public.users` BEFORE DELETE trigger'ında (`users_before_delete` →
+    `private.before_user_delete`) silmeyle aynı transaction'da yeniden
+    çalışır: Dashboard/SQL ile silme de engellenir. Trigger ayrıca
+    kullanıcının tek sahibi olduğu ONAYLANMAMIŞ ve siparişsiz işletmeleri
+    siler (business_private dahil).
+  - Yanıtlar (JSON `{code, message, detail}`):
+
+    | HTTP | `code` | Anlam |
+    |---|---|---|
+    | 200 | — (`{"ok": true}`) | silindi |
+    | 401 | `GC001` | oturum yok / token geçersiz (yalnızca fonksiyon üretir) |
+    | 409 | `GC002` | aktif sipariş var (`odendi` ve bitiş geçmemiş), `{"aktif_siparis": n}` |
+    | 409 | `GC003` | tek sahibi olduğun işletme var (onaylı ya da siparişli), `{"isletme_sayisi": n}` |
+    | 500 | `silme_basarisiz` / `yapilandirma` | beklenmeyen hata |
+
+    GC002/GC003 aynı zamanda SQLSTATE'tir (sınıf `GC`; GA/GB ile çakışmaz).
+  - Silinince (FK'ler; KVKK):
+
+    | Veri | Sonuç |
+    |---|---|
+    | `auth.users` (kimlik, oturum, token) | silinir |
+    | `public.users` (ad, telefon, e-posta) | cascade, silinir |
+    | `favorites`, `business_members` | cascade, silinir |
+    | `orders` | kalır, `user_id` null (işletmenin hakedişi); `business_orders.musteri_ad` null |
+    | `order_pickup_codes`, `reviews` | kalır (kişiyle bağ yok; puan anonim) |
+    | `pickup_attempts` | kalır, `user_id` null (30 gün sonra silinir) |
+    | onaylanmamış, siparişsiz tek-sahip işletme + `business_private` | silinir |
+
+    Kalanlar: `orders.odeme_id` (ödeme sağlayıcı referansı; bizde kişiyle
+    bağı yok), Supabase'in kendi auth günlükleri (`auth.audit_log_entries`,
+    platform tarafı), 2. aşamada `reviews.yorum` serbest metni (o zaman
+    silmede temizlenmeli).
+- **Deploy** (yerel Docker yok; kullanıcı çalıştırır, CLI 3.1.0):
+  1. `npx supabase db push`
+  2. SQL Editor'de `supabase/tests/account_jobs_check.sql` (ÖZET: 0 kaldı)
+  3. `npx supabase functions deploy delete-account --use-api` (`--use-api`
+     sunucuda paketler, Docker istemez; `verify_jwt` `config.toml`'dan okunur)
+  4. Gizli anahtar için adım yok (varsayılan ortam değişkeni).
 
 İstemci modelleri: `Business` ve `BusinessMember` (`business/domain`), `Bag` (`bag/domain`;
 `businessId` ile işletmeye bağlı, liste/detay için işletme adı, kategori,
@@ -752,9 +827,17 @@ Bilinen eksikler:
   ödemede akış sunucuya taşınacak (paket ayır → iyzico/PayTR → webhook ile
   kesinleştir); şimdilik istemci "öde → sipariş oluştur → hata olursa iade"
   sırasını izliyor.
-- Supabase'de eksik: gelmedi için zamanlanmış iş (Aşama 8), iade akışı
+- Supabase'de eksik: iade akışı
   (`iade_edildi`'yi yazan yok), işletme iptali (`iptal_isletme`) RPC'si,
-  onaylı işletmeyi askıya alma, çalışan (`calisan`) ekleme/çıkarma RPC'si.
+  onaylı işletmeyi askıya alma/kapatma/devretme, çalışan (`calisan`)
+  ekleme/çıkarma RPC'si. Bu yüzden onaylı işletmenin tek sahibi hesabını
+  silemez (GC003); şimdilik admin işi.
+  Aşama 8a (gelmedi işi, temizlik, auth → users senkronu, hesap silme
+  kontrolleri, `delete-account` Edge Function) yazıldı ama push/deploy
+  EDİLMEDİ ve gerçek veritabanında çalıştırılmadı; Edge Function yerelde
+  derlenmedi (Deno yok), ilk deploy'da denenmeli. Varsayımlar:
+  pg_cron'un migration'la kurulabildiği, postgres'in `auth.users`'ta
+  trigger kurup satır silebildiği, `SUPABASE_SECRET_KEYS`'in ortamda olduğu.
   `create_order`/`cancel_order`/`my_orders` yazıldı (6a) ve istemci
   `SupabaseOrderRepository` ile bağlandı (6b). İşletme RPC'leri yazıldı
   (7a: başvuru, onay/ret, `my_businesses`, `business_orders`,
@@ -780,8 +863,8 @@ Bilinen eksikler:
     ret gerekçesi saklanmıyor, başvurana bildirim yok.
   - Teslim doğrulama mock'ta istemcide (üyelik kontrolü yok); Supabase
     `verify_pickup` yazıldı (7a), istemci 7b-2'de bağlandı (gerçek
-    veritabanına karşı denenmedi). Gelmedi yalnızca
-    okumada hesaplanıyor (zamanlanmış iş yok). İşletme iptali
+    veritabanına karşı denenmedi). Gelmedi mock'ta yalnızca okumada
+    hesaplanıyor; Supabase'de 15 dk'lık iş tabloya yazar (8a). İşletme iptali
     (`iptal_isletme`) arayüzü ve RPC'si yok.
   - `verify_pickup` / paket kuralları: eşzamanlılık (advisory kilit, FOR
     UPDATE) kontrol betiğinde sınanamaz. `business_rpcs_check.sql` gece
@@ -809,10 +892,10 @@ Bilinen eksikler:
 - Mock modda gerçek giriş yok: tek mock kullanıcı. Mock'ta "Çıkış yap"
   yalnızca SnackBar gösterir; hesap silme yalnızca mock kullanıcıyı siler.
   Supabase modunda giriş gerçek, ama hesap silme ve telefon/e-posta
-  değiştirme yok ("Yakında"): silme bir Edge Function ile kullanıcıyı ve
-  ilişkili verileri silmeli; telefon değişikliği SMS, e-posta değişikliği
-  doğrulama e-postası ister ve `auth.users` → `public.users` senkronu
-  (şu an yok) gerekir. Supabase yanlış ve süresi geçmiş SMS kodu için aynı
+  değiştirme ARAYÜZDE yok ("Yakında"; 8b): sunucu tarafı hazır (8a:
+  `delete-account` Edge Function, `auth.users` → `public.users` senkronu).
+  Telefon değişikliği SMS, e-posta değişikliği doğrulama e-postası ister.
+  Supabase yanlış ve süresi geçmiş SMS kodu için aynı
   hatayı (`otp_expired`) döndürür; ekranda tek mesajla anlatılır. Giriş
   gerçek cihazda ve gerçek SMS ile doğrulanmadı.
 - Profil bilgileri, bildirim tercihleri ve konum tercihi yalnızca bellekte.
@@ -856,8 +939,10 @@ paket/işletme OKUMA repository'leri ✓ (Aşama 5a), favori repository'si ✓
 `my_orders`), Supabase sipariş repository'si ✓ (6b), işletme RPC'leri ✓ (Aşama 7a:
 başvuru, onay/ret, panel okumaları, kazanç, paket kuralları, `verify_pickup`;
 push edilmedi), işletme paneli Dart'a bağlandı (7b-1 ✓), başvuru ve
-`verify_pickup` Dart'a bağlandı (7b-2 ✓), gelmedi için zamanlanmış iş
-(Aşama 8). Sırada: 7a/6a/7b migration'larının push edilip gerçek
+`verify_pickup` Dart'a bağlandı (7b-2 ✓), gelmedi işi + temizlik + auth
+senkronu + hesap silme sunucu tarafı ✓ (Aşama 8a; push/deploy edilmedi).
+Sırada: 8b (Dart: hesap silme ve telefon değiştirme arayüzü; GC kodlarının
+istemci eşlemesi) ve 6a/7a/8a migration'larının push edilip gerçek
 veritabanına karşı denenmesi.
 
 ## Kod tarzı
