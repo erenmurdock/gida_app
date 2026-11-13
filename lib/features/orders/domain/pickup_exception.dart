@@ -8,7 +8,20 @@ sealed class PickupException implements Exception {
 
 /// QR biçimi bozuk, kod yanlış veya bu kodla sipariş yok.
 final class PickupCodeNotFoundException extends PickupException {
-  const PickupCodeNotFoundException();
+  const PickupCodeNotFoundException({this.remainingAttempts});
+
+  /// Kilitlenmeden önce kalan yanlış deneme hakkı (sunucu `kalan_deneme`);
+  /// bilinmiyorsa (biçim hatası, ağa çıkmadı) `null`.
+  final int? remainingAttempts;
+}
+
+/// Çok fazla yanlış deneme: sipariş (ya da elle kod girişi) [until]'e kadar
+/// kilitli. Kilitliyken doğru kod da reddedilir.
+final class PickupLockedException extends PickupException {
+  const PickupLockedException({required this.until});
+
+  /// Kilidin açılacağı an (Türkiye saati).
+  final DateTime until;
 }
 
 /// Sipariş başka bir işletmenin.

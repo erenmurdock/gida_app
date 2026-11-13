@@ -1,15 +1,18 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../core/supabase/supabase_not_connected_exception.dart';
+import '../../business/data/business_error_mapper.dart';
 import '../domain/order.dart';
 import '../domain/order_exception.dart';
+import '../domain/pickup_exception.dart';
 import '../domain/pickup_qr.dart';
 import 'order_repository.dart';
 import 'order_row_mapper.dart';
+import 'pickup_result_mapper.dart';
 
-/// Müşteri sipariş akışı: `create_order`, `cancel_order`, `my_orders` RPC'leri
-/// ve `reviews` insert'i. Hata kodları [orderExceptionFromPostgrest] ile
-/// istemci hatalarına çevrilir. İşletme tarafı (`verifyPickup`) Aşama 7'de.
+/// Sipariş akışı: müşteri tarafı `create_order`, `cancel_order`, `my_orders`
+/// RPC'leri ve `reviews` insert'i (hata kodları [orderExceptionFromPostgrest]
+/// ile istemci hatalarına çevrilir); işletme tarafı `verify_pickup`
+/// ([verifyPickup]).
 class SupabaseOrderRepository implements OrderRepository {
   SupabaseOrderRepository(this._client, {String? Function()? currentUserId})
     : _currentUserId = currentUserId ?? (() => _client.auth.currentUser?.id);
@@ -115,15 +118,56 @@ class SupabaseOrderRepository implements OrderRepository {
     return order ?? (throw const OrderNotFoundException());
   }
 
-  /// İşletme tarafı Aşama 7'de (`verify_pickup` RPC'si).
+  /// `verify_pickup`. QR → `p_order_id` + `p_kod` (içerik [PickupQr.parse] ile
+  /// çözülür); elle giriş → yalnızca `p_kod`. Biçimi bozuk QR/kod ağa
+  /// çıkmaz ([PickupCodeNotFoundException]; sunucu da bunu deneme saymaz).
+  /// Sunucu reddi `sonuc` alanındadır ([orderFromPickupResult]); yalnızca
+  /// oturum/üyelik hatası (GB001/GB002) raise edilir, GB002/42501
+  /// [NotBusinessMemberException] olur. QR'daki id uuid değilse (22P02)
+  /// [PickupCodeNotFoundException].
   @override
   Future<Order> verifyPickup(
     String businessId,
     PickupInput input, {
     bool allowEarly = false,
-  }) async => throw const SupabaseNotConnectedException(
-    'Teslim doğrulama henüz Supabase\'e bağlanmadı (Aşama 7).',
-  );
+  }) async {
+    final String? orderId;
+    final String code;
+    switch (input) {
+      case QrPickupInput(:final payload):
+        final parsed = PickupQr.parse(payload);
+        if (parsed == null) throw const PickupCodeNotFoundException();
+        orderId = parsed.orderId;
+        code = parsed.pickupCode;
+      case CodePickupInput(code: final entered):
+        final trimmed = entered.trim();
+        if (!PickupQr.isPickupCode(trimmed)) {
+          throw const PickupCodeNotFoundException();
+        }
+        orderId = null;
+        code = trimmed;
+    }
+
+    final Object? row;
+    try {
+      row = await _client.rpc<dynamic>(
+        'verify_pickup',
+        params: {
+          'p_business_id': businessId,
+          'p_kod': code,
+          'p_order_id': ?orderId,
+          'p_erken_izin': allowEarly,
+        },
+      );
+    } on PostgrestException catch (e) {
+      if (e.code == _invalidUuid) throw const PickupCodeNotFoundException();
+      throw bagWriteExceptionFromPostgrest(e) ?? e;
+    }
+    return orderFromPickupResult(
+      Map<String, dynamic>.from(row! as Map),
+      businessId: businessId,
+    );
+  }
 
   Future<List<Order>> _myOrders(Map<String, dynamic> params) async {
     final rows = await _client.rpc<List<dynamic>>('my_orders', params: params);

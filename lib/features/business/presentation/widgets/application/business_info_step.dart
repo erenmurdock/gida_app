@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../../core/utils/geo.dart';
 import '../../../../../core/widgets/form_decoration.dart';
 import '../../../../bag/domain/bag_category.dart';
+import '../../../domain/application_exception.dart';
 import '../../../domain/business_validators.dart';
 import '../form_label.dart';
 import '../select_chip.dart';
@@ -19,6 +20,8 @@ class BusinessInfoStep extends StatelessWidget {
     required this.categoryError,
     required this.location,
     required this.onLocationChanged,
+    this.fieldErrors = const {},
+    this.onFieldEdited,
   });
 
   final TextEditingController name;
@@ -31,6 +34,12 @@ class BusinessInfoStep extends StatelessWidget {
   final GeoPoint location;
   final ValueChanged<GeoPoint> onLocationChanged;
 
+  /// Sunucunun (GB005) reddettiği alanlar ve mesajları.
+  final Map<ApplicationField, String> fieldErrors;
+
+  /// Kullanıcı sunucunun reddettiği alanı değiştirince çağrılır.
+  final ValueChanged<ApplicationField>? onFieldEdited;
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -38,7 +47,11 @@ class BusinessInfoStep extends StatelessWidget {
       children: [
         TextFormField(
           controller: name,
-          decoration: filledInputDecoration(label: 'İşletme adı'),
+          decoration: filledInputDecoration(
+            label: 'İşletme adı',
+            errorText: fieldErrors[ApplicationField.name],
+          ),
+          onChanged: (_) => onFieldEdited?.call(ApplicationField.name),
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,
           validator: (value) =>
@@ -65,7 +78,9 @@ class BusinessInfoStep extends StatelessWidget {
           decoration: filledInputDecoration(
             label: 'Açık adres',
             hint: 'Mahalle, cadde/sokak, no, ilçe',
+            errorText: fieldErrors[ApplicationField.address],
           ),
+          onChanged: (_) => onFieldEdited?.call(ApplicationField.address),
           minLines: 2,
           maxLines: 3,
           textCapitalization: TextCapitalization.sentences,
@@ -73,7 +88,15 @@ class BusinessInfoStep extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         const FormLabel('Haritada konum'),
-        LocationPickerMap(location: location, onChanged: onLocationChanged),
+        LocationPickerMap(
+          location: location,
+          onChanged: (value) {
+            onFieldEdited?.call(ApplicationField.location);
+            onLocationChanged(value);
+          },
+        ),
+        if (fieldErrors[ApplicationField.location] case final error?)
+          FormNote(error, isError: true),
         const FormNote(
           'Müşteriler mesafeyi ve yol tarifini bu noktaya göre görür. '
           'Doğru yere dokunarak iğneyi taşı.',

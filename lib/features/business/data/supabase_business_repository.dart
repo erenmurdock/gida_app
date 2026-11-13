@@ -2,17 +2,17 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../core/supabase/supabase_not_connected_exception.dart';
 import '../../bag/data/bag_row_mapper.dart' show rowInt;
 import '../domain/business.dart';
 import '../domain/business_application.dart';
 import '../domain/business_member.dart';
+import 'business_error_mapper.dart';
 import 'business_repository.dart';
 import 'business_row_mapper.dart';
 
 /// İşletme okumaları: müşteri tarafı (`business_listings`) ve üye tarafı
-/// (`my_businesses`, `business_follower_count` RPC'leri). Başvuru ([apply])
-/// 7b-2'de bağlanacak; o zamana kadar [SupabaseNotConnectedException].
+/// (`my_businesses`, `business_follower_count` RPC'leri) ile başvuru
+/// ([apply] → `apply_business`).
 class SupabaseBusinessRepository implements BusinessRepository {
   SupabaseBusinessRepository(
     this._client, {
@@ -67,10 +67,35 @@ class SupabaseBusinessRepository implements BusinessRepository {
     }
   }
 
-  // TODO(asama7b2): başvuru RPC'si (`apply_business`).
+  /// `apply_business`: işletme `beklemede` + özel bilgiler + `sahip` üyeliği
+  /// tek transaction'da. Sunucu `auth.uid()` kullanır; [userId] yok sayılır.
+  /// GB005/GB006 → [ApplicationException]; diğer hatalar olduğu gibi yükselir.
+  /// Onay SQL Editor'den gelir; panel `watchMyBusinesses` yoklamasıyla yakalar.
   @override
-  Future<Business> apply(String userId, BusinessApplication application) =>
-      Future.error(const SupabaseNotConnectedException());
+  Future<Business> apply(String userId, BusinessApplication application) async {
+    final Object? id;
+    try {
+      id = await _client.rpc<dynamic>(
+        'apply_business',
+        params: {
+          'p_ad': application.name,
+          'p_kategori': application.category.name,
+          'p_adres': application.address,
+          'p_lat': application.location.latitude,
+          'p_lng': application.location.longitude,
+          'p_yetkili_ad': application.ownerName,
+          'p_vergi_no': application.taxNumber,
+          'p_iban': application.iban,
+        },
+      );
+    } on PostgrestException catch (e) {
+      throw applicationExceptionFromPostgrest(e) ?? e;
+    }
+    final mine = await getMyBusiness(id! as String);
+    // Başvuru az önce yazıldı; okunamıyorsa beklenmedik bir durumdur.
+    return mine?.business ??
+        (throw StateError('Başvuru kaydedildi ama okunamadı.'));
+  }
 
   /// Sunucu `auth.uid()` kullanır; [userId] yok sayılır.
   @override

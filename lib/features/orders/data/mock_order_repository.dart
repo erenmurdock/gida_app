@@ -199,7 +199,6 @@ class MockOrderRepository implements OrderRepository {
     await Future<void>.delayed(delay);
 
     final order = _findForPickup(businessId, input);
-    if (order == null) throw const PickupCodeNotFoundException();
     if (order.businessId != businessId) {
       throw const PickupWrongBusinessException();
     }
@@ -229,24 +228,43 @@ class MockOrderRepository implements OrderRepository {
     return delivered;
   }
 
+  /// Sunucudaki deneme sınırı (CLAUDE.md "Kaba kuvvet"): sipariş başına 5,
+  /// siparişe bağlanamayan (bulunamayan/başka işletmeye ait id, elle kod)
+  /// yanlışlar işletme başına 10; pencere 15 dk. Kilitliyken doğru kod da
+  /// reddedilir.
+  static const _orderAttemptLimit = 5;
+  static const _businessAttemptLimit = 10;
+  static const _attemptWindow = Duration(minutes: 15);
+
+  /// Yanlış denemeler; `orderId == null` siparişe bağlanamayanlardır.
+  final List<({String businessId, String? orderId, DateTime at})> _wrong = [];
+
   /// QR: id + kod eşleşmeli. Elle kod: önce bu işletmenin bugünkü
   /// siparişleri (bekleyenler önce), yoksa herhangi bir sipariş (başka
   /// işletmeye ait olduğunu söyleyebilmek için).
-  Order? _findForPickup(String businessId, PickupInput input) {
+  ///
+  /// Bulunamazsa [PickupCodeNotFoundException] (kalan hakla) fırlatır;
+  /// kilitliyse [PickupLockedException]. Biçimi bozuk girdi deneme sayılmaz.
+  Order _findForPickup(String businessId, PickupInput input) {
     final all = _orders.map(_resolve).toList();
     switch (input) {
       case QrPickupInput(:final payload):
         final parsed = PickupQr.parse(payload);
-        if (parsed == null) return null;
-        for (final order in all) {
-          if (order.id == parsed.orderId &&
-              order.pickupCode == parsed.pickupCode) {
-            return order;
-          }
+        if (parsed == null) throw const PickupCodeNotFoundException();
+        final byId = all.where((o) => o.id == parsed.orderId).firstOrNull;
+        if (byId != null && byId.businessId == businessId) {
+          _checkLock(businessId, byId.id);
+          if (byId.pickupCode == parsed.pickupCode) return byId;
+          throw _recordWrong(businessId, byId.id);
         }
-        return null;
+        _checkLock(businessId, null);
+        if (byId != null && byId.pickupCode == parsed.pickupCode) return byId;
+        throw _recordWrong(businessId, null);
       case CodePickupInput(:final code):
-        if (!PickupQr.isPickupCode(code)) return null;
+        if (!PickupQr.isPickupCode(code)) {
+          throw const PickupCodeNotFoundException();
+        }
+        _checkLock(businessId, null);
         final matches = all.where((order) => order.pickupCode == code).toList()
           ..sort(
             (a, b) => _pickupRank(
@@ -254,8 +272,40 @@ class MockOrderRepository implements OrderRepository {
               businessId,
             ).compareTo(_pickupRank(b, businessId)),
           );
-        return matches.isEmpty ? null : matches.first;
+        if (matches.isEmpty) throw _recordWrong(businessId, null);
+        return matches.first;
     }
+  }
+
+  Iterable<DateTime> _recentWrong(String businessId, String? orderId) {
+    final since = _clock().subtract(_attemptWindow);
+    return [
+      for (final w in _wrong)
+        if (w.businessId == businessId &&
+            w.orderId == orderId &&
+            w.at.isAfter(since))
+          w.at,
+    ];
+  }
+
+  void _checkLock(String businessId, String? orderId) {
+    final limit = orderId == null ? _businessAttemptLimit : _orderAttemptLimit;
+    final recent = _recentWrong(businessId, orderId).toList();
+    if (recent.length < limit) return;
+    final last = recent.reduce((a, b) => a.isAfter(b) ? a : b);
+    throw PickupLockedException(until: last.add(_attemptWindow));
+  }
+
+  /// Yanlış denemeyi yazar; kalan hakla hata döndürür (hak bittiyse kilit).
+  PickupException _recordWrong(String businessId, String? orderId) {
+    final limit = orderId == null ? _businessAttemptLimit : _orderAttemptLimit;
+    final before = _recentWrong(businessId, orderId).length;
+    final now = _clock();
+    _wrong.add((businessId: businessId, orderId: orderId, at: now));
+    final left = limit - before - 1;
+    return left <= 0
+        ? PickupLockedException(until: now.add(_attemptWindow))
+        : PickupCodeNotFoundException(remainingAttempts: left);
   }
 
   int _pickupRank(Order order, String businessId) {

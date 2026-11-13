@@ -140,6 +140,15 @@ abstract final class Formatters {
     return "${_time.format(time)}'${_locativeSuffix(spoken)}";
   }
 
+  /// Saate Türkçe ayrılma hâli eki ekler: "19:30'dan", "20:00'den",
+  /// "18:40'tan".
+  static String timeWithAblative(DateTime time) {
+    final spoken = time.minute == 0 ? time.hour : time.minute;
+    // sıfır → "sıfırdan"; _ablativeSuffix(0) yüz/bin kuralına düşerdi.
+    final suffix = spoken == 0 ? 'dan' : _ablativeSuffix(spoken);
+    return "${_time.format(time)}'$suffix";
+  }
+
   /// Sayının okunuşunun son kelimesine göre bulunma eki (0–59 arası).
   static String _locativeSuffix(int n) {
     if (n == 0) return 'da'; // sıfır

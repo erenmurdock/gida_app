@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gida_app/core/supabase/supabase_not_connected_exception.dart';
 import 'package:gida_app/features/bag/domain/bag.dart';
 import 'package:gida_app/features/bag/domain/bag_category.dart';
 import 'package:gida_app/features/orders/data/order_repository.dart';
@@ -496,15 +495,6 @@ void main() {
       await expectLater(
         _repo(http).rateOrder(_orderId, 6),
         throwsArgumentError,
-      );
-      expect(http.requests, isEmpty);
-    });
-
-    test('verifyPickup açık "henüz bağlanmadı" hatası verir', () async {
-      final http = _Http((_) => _json([]));
-      await expectLater(
-        _repo(http).verifyPickup(_bizId, const CodePickupInput('123456')),
-        throwsA(isA<SupabaseNotConnectedException>()),
       );
       expect(http.requests, isEmpty);
     });

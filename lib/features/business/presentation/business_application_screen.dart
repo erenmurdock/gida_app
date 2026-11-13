@@ -10,6 +10,7 @@ import '../../bag/domain/bag_category.dart';
 import '../../profile/presentation/providers/location_preference_providers.dart';
 import '../../profile/presentation/providers/user_providers.dart';
 import '../../profile/presentation/widgets/subpage_scaffold.dart';
+import '../domain/application_exception.dart';
 import '../domain/business_application.dart';
 import '../domain/business_validators.dart';
 import 'providers/business_providers.dart';
@@ -46,6 +47,15 @@ class _BusinessApplicationScreenState
   bool _submitting = false;
   bool _submitted = false;
   String? _error;
+
+  /// Sunucunun (GB005) reddettiği alanlar; kullanıcı alanı değiştirince silinir.
+  final Map<ApplicationField, String> _fieldErrors = {};
+
+  void _fieldEdited(ApplicationField field) {
+    if (_fieldErrors.containsKey(field)) {
+      setState(() => _fieldErrors.remove(field));
+    }
+  }
 
   @override
   void initState() {
@@ -96,6 +106,20 @@ class _BusinessApplicationScreenState
     try {
       await ref.read(businessRepositoryProvider).apply(user.id, _application);
       if (mounted) setState(() => _submitted = true);
+    } on ApplicationFieldException catch (e) {
+      // Sunucu bir alanı reddetti: o adıma dön, alanın altında göster.
+      if (mounted) {
+        setState(() {
+          _step = e.field.step;
+          if (e.field == ApplicationField.category) {
+            _categoryError = e.message;
+          } else {
+            _fieldErrors[e.field] = e.message;
+          }
+        });
+      }
+    } on ApplicationException catch (e) {
+      if (mounted) setState(() => _error = e.message);
     } on Object {
       if (mounted) {
         setState(() => _error = 'Başvurun gönderilemedi. Tekrar dene.');
@@ -149,6 +173,8 @@ class _BusinessApplicationScreenState
                 categoryError: _categoryError,
                 location: _location,
                 onLocationChanged: (value) => setState(() => _location = value),
+                fieldErrors: _fieldErrors,
+                onFieldEdited: _fieldEdited,
               ),
             ),
             1 => Form(
@@ -157,6 +183,8 @@ class _BusinessApplicationScreenState
                 ownerName: _ownerName,
                 taxNumber: _taxNumber,
                 iban: _iban,
+                fieldErrors: _fieldErrors,
+                onFieldEdited: _fieldEdited,
               ),
             ),
             _ => ConfirmStep(

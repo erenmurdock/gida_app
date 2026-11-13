@@ -228,4 +228,99 @@ void main() {
       await expectLater(orders.cancelOrder(mine.id), throwsA(anything));
     });
   });
+  group('deneme sınırı ve kilit (sunucuyla aynı kural)', () {
+    Future<Object?> attempt(PickupInput input, [String biz = 'biz-1']) async {
+      try {
+        await orders.verifyPickup(biz, input);
+        return null;
+      } on Object catch (e) {
+        return e;
+      }
+    }
+
+    String wrongQr() => PickupQr.encode(
+      orders
+          .ordersOfBusiness('biz-1')
+          .firstWhere((o) => o.pickupCode == '418207')
+          .id,
+      '999999',
+    );
+
+    test(
+      'yanlış kodda kalan hak azalır; 5. yanlış siparişi kilitler',
+      () async {
+        for (final left in [4, 3, 2, 1]) {
+          final error = await attempt(QrPickupInput(wrongQr()));
+          expect(
+            error,
+            isA<PickupCodeNotFoundException>().having(
+              (e) => e.remainingAttempts,
+              'remainingAttempts',
+              left,
+            ),
+          );
+        }
+        expect(
+          pickupErrorMessage((await attempt(QrPickupInput(wrongQr())))!),
+          "Çok fazla yanlış deneme. 19:45'ten sonra tekrar dene.",
+        );
+        // Kilitliyken doğru kod da reddedilir ve sipariş teslim edilmez.
+        final locked = await attempt(QrPickupInput(mertQr()));
+        expect(
+          locked,
+          isA<PickupLockedException>().having(
+            (e) => e.until,
+            'until',
+            at(19, 45),
+          ),
+        );
+        // 15 dk sonra kilit açılır.
+        now = at(19, 46);
+        expect(await attempt(QrPickupInput(mertQr())), isNull);
+      },
+    );
+
+    test('kilit yalnızca o siparişi bağlar', () async {
+      for (var i = 0; i < 5; i++) {
+        await attempt(QrPickupInput(wrongQr()));
+      }
+      // Başka sipariş (Selin, zaten teslim) kilitli değil: kod doğrulanır.
+      expect(
+        await attempt(const CodePickupInput('552318')),
+        isA<AlreadyPickedUpException>(),
+      );
+    });
+
+    test('bulunamayan elle kodlar işletme başına 10 hakkı tüketir', () async {
+      for (var i = 1; i <= 9; i++) {
+        final error = await attempt(const CodePickupInput('000001'));
+        expect(
+          (error! as PickupCodeNotFoundException).remainingAttempts,
+          10 - i,
+        );
+      }
+      expect(
+        await attempt(const CodePickupInput('000001')),
+        isA<PickupLockedException>(),
+      );
+      // Elle kod kilitli; doğru kod da reddedilir. QR ile kendi siparişi
+      // etkilenmez.
+      expect(
+        await attempt(const CodePickupInput('418207')),
+        isA<PickupLockedException>(),
+      );
+      expect(await attempt(QrPickupInput(mertQr())), isNull);
+    });
+
+    test('biçimi bozuk girdi deneme sayılmaz', () async {
+      for (var i = 0; i < 12; i++) {
+        final error = await attempt(const CodePickupInput('12a456'));
+        expect(
+          (error! as PickupCodeNotFoundException).remainingAttempts,
+          isNull,
+        );
+      }
+      expect(await attempt(const CodePickupInput('418207')), isNull);
+    });
+  });
 }

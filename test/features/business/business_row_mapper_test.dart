@@ -1,12 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gida_app/core/supabase/supabase_not_connected_exception.dart';
-import 'package:gida_app/core/utils/geo.dart';
 import 'package:gida_app/features/bag/domain/bag_category.dart';
 import 'package:gida_app/features/business/data/business_row_mapper.dart';
-import 'package:gida_app/features/business/data/supabase_business_repository.dart';
 import 'package:gida_app/features/business/domain/business.dart';
-import 'package:gida_app/features/business/domain/business_application.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   test('business_listings satırı → Business', () {
@@ -55,29 +50,5 @@ void main() {
     for (final hidden in ['commission_rate', 'free_until', 'onay_zamani']) {
       expect(businessListingColumns, isNot(contains(hidden)));
     }
-  });
-
-  group('SupabaseBusinessRepository (bağlı olmayan metotlar)', () {
-    // Başvuru 7b-2'de bağlanacak; istemci kullanılmaz, ağ isteği atılmaz.
-    test('başvuru henüz bağlı değil', () {
-      final repo = SupabaseBusinessRepository(
-        SupabaseClient('http://localhost', 'anon'),
-      );
-      expect(
-        repo.apply(
-          'u',
-          const BusinessApplication(
-            name: 'a',
-            category: BagCategory.firin,
-            address: 'a',
-            location: GeoPoint(0, 0),
-            ownerName: 'a',
-            taxNumber: '1234567890',
-            iban: 'TR000000000000000000000000',
-          ),
-        ),
-        throwsA(isA<SupabaseNotConnectedException>()),
-      );
-    });
   });
 }

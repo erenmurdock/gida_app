@@ -293,7 +293,7 @@ tarafı Aşama 7'de.
 Kaynak: `supabase/migrations/*_business_rpcs.sql`; kontrol betiği
 `supabase/tests/business_rpcs_check.sql` (aynı düzen). Hepsi security
 definer, `search_path = ''`; EXECUTE yalnızca authenticated. Dart tarafı
-henüz bağlı DEĞİL (7b). Üyelik kontrolü `private.require_member`.
+bağlı (panel 7b-1, `apply`/`verify_pickup` 7b-2). Üyelik kontrolü `private.require_member`.
 
 | Ad | Parametreler | Dönüş | Kim | Ne yapar |
 |---|---|---|---|---|
@@ -334,7 +334,7 @@ henüz bağlı DEĞİL (7b). Üyelik kontrolü `private.require_member`.
   | `zaten_teslim` | `AlreadyPickedUpException(teslim_zamani)` |
   | `suresi_gecti` | `PickupExpiredException(teslim_bitis)` |
   | `erken` | `PickupTooEarlyException` (sonra `p_erken_izin: true`) |
-  | `kilitli` | YENİ istisna türü gerekir (`kilit_bitis`) |
+  | `kilitli` | `PickupLockedException(until: kilit_bitis)` |
 
   Sıra mock ile aynı: kod biçimi → sipariş → işletme → bugün mü → iptal /
   zaten teslim / süresi geçti → erken → koşullu UPDATE (`teslim_edildi`,
@@ -459,7 +459,7 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
 2. Gerçek iyzico/PayTR entegrasyonu, push bildirimleri, favoriler, yazılı yorum.
 3. İşletme istatistikleri, kurtarılan yemek sayacı, kampanyalar.
 
-## Mevcut durum (11.11.2026)
+## Mevcut durum (13.11.2026)
 Tamamlananlar (hepsi mock veriyle çalışır; ayrıntı için ilgili feature'ın koduna ve testlerine bak):
 - Uygulama iskeleti: Riverpod, go_router, "Nane ve mercan" teması (Nunito gömülü),
   5 sekmeli alt bar (Keşfet, Ara, Siparişlerim, Favoriler, Profil).
@@ -490,7 +490,7 @@ Tamamlananlar (hepsi mock veriyle çalışır; ayrıntı için ilgili feature'ı
   önbellek hatası bu yüzden önlenir; regresyon testi `bag_sale_status_test.dart`).
 - Ortak parçalar: `core/widgets/` (onay diyaloğu, boş durum, kesik çizgili çerçeve,
   form alanı), `core/map/`, `core/utils/` (formatters, geo, turkey_time, turkish_text).
-- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (356 test, auth ve Supabase eşleyici testleri dahil;
+- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (395 test, auth ve Supabase eşleyici testleri dahil;
   tüm paket ~110 sn, derleme dahil; 300 sn timeout yeterli).
 
 Supabase iskeleti (yalnızca bağlantı): `supabase_flutter` ekli; `AppConfig`
@@ -521,7 +521,7 @@ bağlı `.toLocal()` KULLANILMAZ), `bag/data/search_rpc_params.dart`
 yarıçap 10 km), `searchBags(filters, location:, now:)`, `getBagById` (uuid
 olmayan id → null). Mesafe hâlâ istemcide (`distanceKmProvider`).
 Henüz bağlanmamış Supabase özellikleri `SupabaseNotConnectedException`
-(`core/supabase/`) fırlatır.
+(`core/supabase/`) fırlatır (7b-2 sonrası kullanan kalmadı; sınıf duruyor).
 
 Aşama 6b (müşteri sipariş akışı): `SupabaseOrderRepository`
 (`orders/data/`; `orderRepositoryProvider` `isSupabaseModeProvider`'a göre
@@ -556,11 +556,9 @@ seçer, oturum değişince yeniden kurulur).
   akışla (webhook) çözülecek. Sipariş/iptal sonrası `activeOrders`,
   `pastOrders`, paket detayı, `nearbyBags` ve favori paketleri yenilenir
   (kalan adet hemen güncellenir).
-- İşletme tarafı Aşama 7'de: Supabase modunda `verifyPickup` ve
-  `SupabaseBusinessOrderRepository.getOrders` (kazanç/panel siparişleri)
-  `SupabaseNotConnectedException` fırlatır (artık `UnimplementedError`
-  değil). İşletme moduna Supabase'de, `make_owner_dev.sql` ile üye yapılmış
-  kullanıcıyla girilebilir (7b-1).
+- İşletme tarafı Aşama 7'de bağlandı: panel 7b-1, `verifyPickup` ve başvuru
+  7b-2 (bkz. ilgili bölümler). İşletme moduna Supabase'de, `make_owner_dev.sql`
+  ile üye yapılmış kullanıcıyla girilebilir.
 - Gerçek veritabanına karşı doğrulanmadı (testler ağsız:
   `test/features/orders/supabase_order_repository_test.dart`, `http`
   `MockClient`). Özellikle `create_order` dönüşünün (JSON uuid metni) ve
@@ -605,6 +603,52 @@ doğrudan, sütunlar açık; `add_bag_quantity`; `bag_listings` okuması). Mod
 - Kalan farklar: sunucu "günde 1 paket"i zorlamaz, istemci `publishBag`
   `StateError` ile sınırlar. Gerçek veritabanına karşı doğrulanmadı (testler
   ağsız: `supabase_business_test.dart`, `mock_business_rules_test.dart`).
+
+Aşama 7b-2 (teslim doğrulama ve başvuru):
+- `SupabaseOrderRepository.verifyPickup` → `verify_pickup`. QR içeriği
+  `PickupQr.parse` ile çözülür: QR → `p_order_id` + `p_kod`; elle giriş →
+  yalnızca `p_kod` (`p_order_id` hiç gönderilmez; kod `trim`lenir). Biçimi
+  bozuk QR/kod ağa çıkmaz (`PickupCodeNotFoundException()`, sunucu da bunu
+  deneme saymaz); QR'daki id uuid değilse (22P02) aynı istisna. `allowEarly`
+  → `p_erken_izin`.
+- Saf eşleyici `orders/data/pickup_result_mapper.dart`
+  (`orderFromPickupResult`): `teslim_edildi` → `Order` (kod/müşteri kimliği/
+  adres yok, `createdAt` = teslim başlangıcı, zamanlar Türkiye saati);
+  diğer `sonuc`lar `pickup_exception.dart` türlerine; bilinmeyen `sonuc` →
+  `FormatException`. `kod_bulunamadi` → `PickupCodeNotFoundException(
+  remainingAttempts: kalan_deneme)`; hakkı bitiren yanlış denemede
+  (`kilit_bitis` dolu) ve `kilitli`'de → `PickupLockedException(until)`.
+  GB002/42501 → `NotBusinessMemberException` (`BagWriteException` ailesi),
+  GB001 olduğu gibi yükselir.
+- Mesajlar (`pickup_error_message.dart`): "Kod hatalı. X deneme hakkın
+  kaldı." (kalan hak biliniyorsa; yoksa "Bu kodla bir sipariş bulunamadı.");
+  "Çok fazla yanlış deneme. HH:MM'den sonra tekrar dene." (saat ekli:
+  `Formatters.timeWithAblative`). Erken teslim akışı değişmedi: ekran
+  `PickupTooEarlyException`'ı yakalar, onayda aynı girdiyle `allowEarly: true`
+  çağırır. `PickupActions.verify` yalnızca başarıda işletme siparişleri,
+  kazanç, paket ve müşteri sipariş provider'larını yeniler.
+- Mock `verifyPickup` sunucuyla aynı deneme kuralını uygular: sipariş başına
+  5 yanlış, siparişe bağlanamayanlar (bulunamayan kod/id, elle kod) işletme
+  başına 10, pencere 15 dk (mock saatiyle); kilitliyken doğru kod da reddedilir.
+- `SupabaseBusinessRepository.apply` → `apply_business` (`p_kategori` =
+  `BagCategory.name`; `userId` yok sayılır); dönen id ile `my_businesses`
+  okunur. Hatalar `domain/application_exception.dart`: GB005 `detail.alan` →
+  `ApplicationFieldException(ApplicationField)` (alan başına Türkçe mesaj ve
+  adım), GB006 `neden` → `ApplicationPendingException` /
+  `ApplicationRateLimitException`; eşleme `applicationExceptionFromPostgrest`
+  (`business_error_mapper.dart`; `detail` JSON metni ya da harita).
+  Bilinmeyen alan/neden ve diğer kodlar olduğu gibi yükselir. Mock `apply`
+  bu hataları fırlatmaz.
+- Başvuru ekranı: alan hatasında ilgili adıma döner ve mesajı alanın altında
+  (`errorText`; kategori için `categoryError`, konum için harita altı not)
+  gösterir; kullanıcı alanı değiştirince hata kalkar. GB006 mesajı alttaki
+  hata satırında. Başvuru sonrası "Başvurun alındı" ve `watchMyBusinesses`
+  yoklaması 7b-1'deki gibi; onay `supabase/admin/isletme_onay.sql` ile.
+- Gerçek veritabanına karşı doğrulanmadı (testler ağsız: `http` `MockClient`;
+  `supabase_pickup_test.dart`, `supabase_apply_test.dart`,
+  `application_server_errors_test.dart`, mock kilit testleri
+  `pickup_verification_test.dart`). `verify_pickup` bileşik tipinin PostgREST
+  `rpc`'de tek JSON nesnesi döndüğü varsayıldı; gerçek istekle denenmeli.
 
 Aşama 5b (favoriler): `SupabaseFavoritesRepository` (`favorites` tablosu,
 sütunlar açık: `favoriteColumns`; `getFavorites` tek sorgu; `toggleFavorite`
@@ -655,7 +699,7 @@ Aşama 4 (telefonla giriş, OTP) yazıldı — `DATA_SOURCE=supabase` iken gerç
     engeli ve `OrderingUnavailableException` kaldırıldı). Ödeme hâlâ
     `MockPaymentService`; mock ödeme id'si `create_order`'a `p_odeme_id` olur.
   - İşletme modu: Aşama 7b-1'de panel bağlandı (bkz. "Aşama 7b-1"); başvuru
-    (`apply`) hâlâ `SupabaseNotConnectedException` fırlatır (7b-2).
+    ve teslim doğrulama 7b-2'de bağlandı (bkz. "Aşama 7b-2").
   - Mock verideki `user-1` ve Moda Fırını sahipliği gerçek kullanıcıyla
     eşleşmez (`make_owner_dev.sql` yalnızca veritabanını etkiler).
   - Paket/işletme okuması gerçek Supabase'e karşı çalıştırılıp doğrulanmadı
@@ -717,14 +761,13 @@ Bilinen eksikler:
   `business_earnings`, `business_follower_count`, `add_bag_quantity`,
   `verify_pickup`, paket kuralları trigger'ı) ama push edilip gerçek
   veritabanında ÇALIŞTIRILMADI; Dart'a panel tarafı 7b-1'de bağlandı,
-  `apply` ve `verify_pickup` 7b-2'de. Okuma RPC'lerini
+  `apply` ve `verify_pickup` 7b-2'de bağlandı. Okuma RPC'lerini
   paket/işletme okuması kullanıyor (Aşama 5a), favoriler tabloyu doğrudan
   kullanıyor (5b).
-- 7b-2'de yapılacaklar (Dart): `SupabaseBusinessRepository.apply` →
-  `apply_business` (GB005/GB006 mesajları), `verifyPickup` → `verify_pickup`
-  (`sonuc` → `PickupException` eşlemesi; `kilitli` için yeni istisna türü ve
-  mesaj). Mock `verifyPickup` hâlâ sunucudan ayrılır: kodu tüm işletmelerde
-  arar ve deneme sınırı yoktur.
+- Mock `verifyPickup` sunucudan hâlâ bir noktada ayrılır: elle girilen kodu
+  tüm işletmelerde arar (başka işletmenin siparişi `PickupWrongBusinessException`;
+  sunucu elle kodla başka işletmeyi aramaz, `kod_bulunamadi` + deneme sayar).
+  Deneme sınırı/kilit artık mock'ta da sunucuyla aynı.
 - Sipariş RPC'leri: `my_orders.normal_tutar` paketin güncel normal
   fiyatından hesaplanır (sipariş anı kopyası değil); teslim saatleri de
   paketten okunur (satış sonrası değişiklik kısıtlanmıyor). Eşzamanlılık
@@ -736,7 +779,8 @@ Bilinen eksikler:
     Supabase'de onay/ret SQL Editor'den (`supabase/admin/isletme_onay.sql`);
     ret gerekçesi saklanmıyor, başvurana bildirim yok.
   - Teslim doğrulama mock'ta istemcide (üyelik kontrolü yok); Supabase
-    `verify_pickup` yazıldı (7a), istemci 7b-2'de bağlanacak. Gelmedi yalnızca
+    `verify_pickup` yazıldı (7a), istemci 7b-2'de bağlandı (gerçek
+    veritabanına karşı denenmedi). Gelmedi yalnızca
     okumada hesaplanıyor (zamanlanmış iş yok). İşletme iptali
     (`iptal_isletme`) arayüzü ve RPC'si yok.
   - `verify_pickup` / paket kuralları: eşzamanlılık (advisory kilit, FOR
@@ -812,8 +856,9 @@ paket/işletme OKUMA repository'leri ✓ (Aşama 5a), favori repository'si ✓
 `my_orders`), Supabase sipariş repository'si ✓ (6b), işletme RPC'leri ✓ (Aşama 7a:
 başvuru, onay/ret, panel okumaları, kazanç, paket kuralları, `verify_pickup`;
 push edilmedi), işletme paneli Dart'a bağlandı (7b-1 ✓), başvuru ve
-`verify_pickup` Dart'a bağlanması (7b-2), gelmedi
-için zamanlanmış iş (Aşama 8).
+`verify_pickup` Dart'a bağlandı (7b-2 ✓), gelmedi için zamanlanmış iş
+(Aşama 8). Sırada: 7a/6a/7b migration'larının push edilip gerçek
+veritabanına karşı denenmesi.
 
 ## Kod tarzı
 - `flutter analyze` uyarısız olmalı; `dart format` uygulanmış olmalı.
