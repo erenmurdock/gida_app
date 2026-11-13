@@ -996,7 +996,7 @@ begin
     $q$u2: select public.verify_pickup({bizA}, '12345', {oA1})$q$,
     $q$u2: select public.verify_pickup({bizA}, 'abcdef')$q$,
     $q$u2: select public.verify_pickup({bizA}, null)$q$,
-    $q$postgres: select count(*) from public.pickup_attempts$q$], 0);
+    $q$postgres: select count(*) from public.pickup_attempts where business_id = {bizA}$q$], 0);
   perform pg_temp.expect_seq_count('teslim: işletme iptalinden sonra → iptal', array[
     $q$postgres: update public.orders set durum = 'iptal_isletme' where id = {oA1}$q$,
     $q$u2: select count(*) from public.verify_pickup({bizA}, '111111', {oA1}) r

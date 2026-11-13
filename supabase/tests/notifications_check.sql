@@ -33,7 +33,7 @@
 --   u8 bizP (BEKLEMEDE) sahibi
 -- Hatırlatma paketleri (bizA, postgres ile): b28 başlangıç now()+28 dk,
 --   b40 now()+40 dk, bPast now()−5 dk. Siparişler: oE u3 b28 erken (2 saat
---   önce) → 1; oL u3 b28 geç (10 dk önce); oC iptal; oT teslim edildi;
+--   önce) → 1; oL u3 b28 geç (1 dk önce; sınır now()−2 dk); oC iptal; oT teslim edildi;
 --   o40 b40; oP bPast; oS u5 (ayar kapalı); oN u6 (token yok) → hepsi 0.
 -- Kuyruk satırları (postgres ile): q1 u3 bekliyor; qExp u3 süresi dolmuş;
 --   qNt u6 (token yok); q4 u4; qOld 31 günlük; qNew yeni.
@@ -317,7 +317,7 @@ insert into public.orders (id, bag_id, user_id, durum, odeme_yontemi, odeme_duru
                            odeme_id, tutar, commission_rate, adet, teslim_zamani, olusturma_zamani)
 values
   (pg_temp.id('oE'),  pg_temp.id('b28'),   pg_temp.id('u3'), 'odendi',        'online', 'alindi', 'p-e', 60, 0, 1, null,  now() - interval '2 hours'),
-  (pg_temp.id('oL'),  pg_temp.id('b28'),   pg_temp.id('u3'), 'odendi',        'online', 'alindi', 'p-l', 60, 0, 1, null,  now() - interval '10 minutes'),
+  (pg_temp.id('oL'),  pg_temp.id('b28'),   pg_temp.id('u3'), 'odendi',        'online', 'alindi', 'p-l', 60, 0, 1, null,  now() - interval '1 minute'),
   (pg_temp.id('oC'),  pg_temp.id('b28'),   pg_temp.id('u3'), 'iptal_musteri', 'online', 'alindi', 'p-c', 60, 0, 1, null,  now() - interval '2 hours'),
   (pg_temp.id('oT'),  pg_temp.id('b28'),   pg_temp.id('u3'), 'teslim_edildi', 'online', 'alindi', 'p-t', 60, 0, 1, now(), now() - interval '2 hours'),
   (pg_temp.id('o40'), pg_temp.id('b40'),   pg_temp.id('u3'), 'odendi',        'online', 'alindi', 'p-4', 60, 0, 1, null,  now() - interval '2 hours'),
@@ -606,7 +606,7 @@ begin
          and q.veri ->> 'tur' = 'teslim_hatirlatma'
          and q.veri ->> 'rota' = '/order/' || {oE}::text
          and q.gecerlilik_sonu = now() + interval '28 minutes'$q$], 1);
-  perform pg_temp.expect_seq_count('hatırlatma: geç verilmiş sipariş (10 dk önce) → 0', array[c_hatirlat,
+  perform pg_temp.expect_seq_count('hatırlatma: 30 dk sınırından sonra verilmiş sipariş (1 dk önce; sınır now()−2 dk) → 0', array[c_hatirlat,
     c_hat_say || '{oL}::text'], 0);
   perform pg_temp.expect_seq_count('hatırlatma: başlangıca 40 dk (erken) → 0', array[c_hatirlat,
     c_hat_say || '{o40}::text'], 0);
