@@ -185,6 +185,9 @@ biter, her kontrol için GEÇTİ/KALDI). O: okuma, Y: yazma, —: yok. "kendi" =
 | orders | — | O: kendi | O: işletmenin paketlerinin | çalışan gibi |
 | order_pickup_codes | — | O: kendi siparişinin | — (ASLA) | — (ASLA) |
 | reviews | — | O: kendi; ekle: kendi `teslim_edildi` siparişine (order_id, puan) | O: işletmenin | çalışan gibi |
+| device_tokens | — | — (yalnızca `register/unregister_device_token`) | müşteri gibi | müşteri gibi |
+| notification_settings | — | O/ekle: kendi; Y: `paket_cikti`, `teslim_hatirlatma` | müşteri gibi | müşteri gibi |
+| notification_outbox | — | — (ASLA; postacı service_role RPC'leriyle) | — | — |
 
 - Tabloda yazmayan her şey (orders/kod/üyelik/işletme yazma, işletme
   başvurusu) RPC ile olacak. Müşteri satırının (adının) işletmeye
@@ -396,7 +399,8 @@ authenticated'da yok. Dart tarafı 8b'de bağlandı (bkz. "Aşama 8b").
   | İş | Takvim | Fonksiyon | Ne yapar |
   |---|---|---|---|
   | `gelmedi-isaretle` | `*/15 * * * *` | `private.mark_no_shows()` → güncellenen sayı | `durum = odendi` ve `now() >= teslim_bitis` → `gelmedi`. `odeme_durumu` DEĞİŞMEZ (online `alindi`, teslimde `bekliyor`); stok geri verilmez. İdempotent |
-  | `gunluk-temizlik` | `30 0 * * *` (03:30 TR) | `private.purge_old_records()` | `pickup_attempts` 30 günden eski; `cron.job_run_details` 7 günden eski |
+  | `gunluk-temizlik` | `30 0 * * *` (03:30 TR) | `private.purge_old_records()` | `pickup_attempts` ve `notification_outbox` 30 günden eski; `device_tokens` `son_gorulme` 90 günden eski (B2a); `cron.job_run_details` 7 günden eski |
+  | `teslim-hatirlatma` | `*/5 * * * *` | `private.enqueue_pickup_reminders()` → üretilen sayı | "Teslime 30 dk kaldı" kuyruğa (B2a, bkz. "Bildirimler (B2a)") |
 
   İşin koşulu `gorunen_durum` türetmesiyle birebir aynıdır: `my_orders`,
   `business_orders`, `business_earnings`, `verify_pickup` (`suresi_gecti`),
@@ -443,6 +447,7 @@ authenticated'da yok. Dart tarafı 8b'de bağlandı (bkz. "Aşama 8b").
     | `orders` | kalır, `user_id` null (işletmenin hakedişi); `business_orders.musteri_ad` null |
     | `order_pickup_codes`, `reviews` | kalır (kişiyle bağ yok; puan anonim) |
     | `pickup_attempts` | kalır, `user_id` null (30 gün sonra silinir) |
+    | `device_tokens`, `notification_settings`, `notification_outbox` (B2a) | cascade, silinir |
     | onaylanmamış, siparişsiz tek-sahip işletme + `business_private` | silinir |
 
     Kalanlar: `orders.odeme_id` (ödeme sağlayıcı referansı; bizde kişiyle
@@ -455,6 +460,80 @@ authenticated'da yok. Dart tarafı 8b'de bağlandı (bkz. "Aşama 8b").
   3. `npx supabase functions deploy delete-account --use-api` (`--use-api`
      sunucuda paketler, Docker istemez; `verify_jwt` `config.toml`'dan okunur)
   4. Gizli anahtar için adım yok (varsayılan ortam değişkeni).
+
+### Bildirimler (B2a: veritabanı)
+Kaynak: `supabase/migrations/*_bildirimler.sql`; kontrol betiği
+`supabase/tests/notifications_check.sql` (aynı düzen; `servis:` adımı
+service_role olarak çalışır). B2b (postacı Edge Function + cron → Edge
+Function çağrısı) ve B3 (Dart: token kaydı, ayarlar, bildirime dokununca
+rota) henüz YOK.
+
+- Enum'lar: `cihaz_platformu` (android|ios), `bildirim_turu`
+  (paket_cikti|teslim_hatirlatma), `bildirim_durumu` (bekliyor|gonderiliyor|
+  gonderildi|hata|suresi_doldu|cihaz_yok).
+- **device_tokens**(id, user_id → users cascade, token UNIQUE 1..4096,
+  platform, son_gorulme, olusturma_zamani): istemcinin tabloya hiçbir yetkisi
+  yok; RPC'lerle yazılır (RLS ile başkasına ait token satırı devralınamazdı).
+  `son_gorulme` 90 günden eskiyse `purge_old_records` siler: **uygulama her
+  açılışta `register_device_token` çağırmalı** (son_gorulme tazelenir; B3).
+- **notification_settings**(user_id PK → users cascade, paket_cikti,
+  teslim_hatirlatma; ikisi default true): satır yoksa ikisi de AÇIK sayılır.
+  İstemci yalnızca kendi satırını okur/ekler/günceller (iki sütun). İşletme
+  bazlı `favorites.bildirim` ayrıca geçerli.
+- **notification_outbox** (kuyruk): user_id (cascade), tur, baslik, govde,
+  veri jsonb (en az `tur` ve `rota`: `/bag/<id>` ya da `/order/<id>`; ayrıca
+  `bag_id`/`business_id` ya da `order_id`), tekil_anahtar UNIQUE (`on
+  conflict do nothing` ile tekrar önleme), durum, deneme_sayisi,
+  sonraki_deneme (null = artık denenmez), kilit_bitis + kilit_id (iş alma
+  kilidi), son_hata, gecerlilik_sonu (sonrası gönderilmez → suresi_doldu),
+  gonderim_zamani. Hiçbir istemci rolünün yetkisi yok. 30 günden eski satırlar
+  `purge_old_records` ile silinir.
+- Token'ı olmayan kullanıcı için kuyruğa satır ÜRETİLMEZ (her iki türde de).
+- **"Paket çıktı"**: `bags_paket_cikti` AFTER INSERT trigger'ı, `when
+  (current_user = 'authenticated')` (yalnızca istemci insert'i; postgres/seed/
+  kontrol betikleri/definer RPC'ler üretmez). WHEN sayesinde fonksiyon
+  (`private.enqueue_bag_published`) security definer olabilir. Koşul:
+  işletme onaylı, `kalan_adet > 0`, `now() < teslim_bitis − 30 dk`. Alıcı:
+  `favorites.bildirim = true`, `paket_cikti` açık, işletmenin üyesi DEĞİL,
+  token'ı var. `tekil_anahtar = paket_cikti:<user>:<işletme>:<tarih>` → aynı
+  gün ikinci paket, düzenleme, adet ekleme yeni bildirim üretmez.
+  `gecerlilik_sonu = teslim_bitis − 30 dk`. Başlık işletme adı; gövde
+  "Sürpriz paket açtı · 59,50 ₺ · 19:00–20:00" (`private.format_price`,
+  `private.format_time_range`: `formatters.dart` ile aynı biçim, İstanbul
+  saati, en dash; Türkçe ek üretilmez). **Fonksiyonun gövdesi `exception when
+  others then raise warning` bloğundadır: bildirim üretimi hata verirse
+  paket insert'i ASLA başarısız olmaz** (uyarı Postgres günlüğünde görünür).
+- **"Teslime 30 dk kaldı"**: `private.enqueue_pickup_reminders()`, cron
+  `teslim-hatirlatma` `*/5 * * * *` → başlangıçtan 30–25 dk önce. Koşul:
+  `durum = odendi`, `user_id` dolu, `now() ∈ [başlangıç − 30 dk, başlangıç)`,
+  sipariş başlangıç − 30 dk'dan ÖNCE verilmiş (geç sipariş hatırlatılmaz),
+  `teslim_hatirlatma` açık, token var. `tekil_anahtar =
+  teslim_hatirlatma:<order_id>`, `gecerlilik_sonu` = başlangıç. Başlık
+  "Teslime 30 dk kaldı", gövde "<işletme> · Paketin 19:00–20:00 arasında
+  hazır. Kodun uygulamada.", rota `/order/<id>`. İndeks
+  `bags(teslim_baslangic)`.
+
+| Ad | Parametreler | Dönüş | Kim | Ne yapar |
+|---|---|---|---|---|
+| `register_device_token` | `p_token, p_platform` | void | authenticated | upsert; token başka kullanıcıdaysa bu kullanıcıya taşınır; `son_gorulme = now()` |
+| `unregister_device_token` | `p_token` | void | authenticated | yalnızca kendi token'ını siler; başkasınınki/yoksa sessizce hiçbir şey |
+| `claim_notifications` | `p_limit` (1..1000, varsayılan 100), `p_kilit_suresi` (0..1 saat, varsayılan 2 dk) | `setof notification_job` (`id, kilit_id, user_id, tur, baslik, govde, veri, deneme_sayisi, gecerlilik_sonu, tokenlar` jsonb `[{token, platform}]`) | YALNIZCA service_role | 1) süresi dolanları `suresi_doldu` yapar; 2) alınabilirleri (`bekliyor`/`hata` ve `sonraki_deneme ≤ now`, ya da kilidi düşmüş `gonderiliyor`) `FOR UPDATE SKIP LOCKED` ile alır → `gonderiliyor`, `kilit_bitis = now + süre`, yeni `kilit_id`; 3) token'ı kalmamışları `cihaz_yok` yapar (döndürmez) |
+| `complete_notification` | `p_id, p_kilit_id, p_sonuc` (gonderildi\|hata\|cihaz_yok\|suresi_doldu), `p_hata`, `p_gecersiz_tokenlar text[]` | boolean | YALNIZCA service_role | `kilit_id` eşleşmez / satır artık `gonderiliyor` değilse false (hiçbir şey yazılmaz). hata: `deneme_sayisi + 1`, 5'ten az ise `sonraki_deneme = now + 2^(n−1) dk` (1, 2, 4, 8), 5. hatada null (kalıcı). Geçersiz token'lar o kullanıcıdan silinir |
+
+- Hata kodları (sınıf `GD`): GD001 oturum yok (token RPC'leri); 22023
+  geçersiz parametre (boş/uzun token, boş platform, limit, kilit süresi,
+  sonuç). Postacı RPC'leri hata yerine dönüş değeri kullanır.
+- Kontrol betiği günün her saatinde çalışır (istemci paketi `now()`'da
+  başlar, hatırlatma verisi tarihe bağlı değil); sınır saati yok. SKIP
+  LOCKED'ın iki bağlantı arasındaki davranışı betikte sınanamaz.
+- **Deploy** (kullanıcı çalıştırır):
+  1. `npx supabase db push`
+  2. SQL Editor'de `supabase/tests/notifications_check.sql` (ÖZET: 0 kaldı);
+     `purge_old_records` değiştiği ve `bags`'e trigger eklendiği için
+     `account_jobs_check.sql` ve `business_rpcs_check.sql` de yeniden
+     çalıştırılmalı.
+  3. `select jobname, schedule, active from cron.job;` → `teslim-hatirlatma`
+     görünmeli.
 
 İstemci modelleri: `Business` ve `BusinessMember` (`business/domain`), `Bag` (`bag/domain`;
 `businessId` ile işletmeye bağlı, liste/detay için işletme adı, kategori,
@@ -536,6 +615,7 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
 
 ## Mevcut durum (13.11.2026)
 Supabase geçişi TAMAMLANDI: tüm migration'lar (şema, RLS, okuma RPC'leri, 6a, 7a, 8a) push edildi, kontrol betiklerinin hepsi geçti, `delete-account` deploy edildi, cron işleri aktif; uygulama emülatörde Supabase modunda uçtan uca denendi (bkz. "Supabase geçişi" bölümü). Varsayılan mod hâlâ mock (`DATA_SOURCE`); ödeme mock.
+Bildirimler B2a (veritabanı: token'lar, ayarlar, kuyruk, "paket çıktı" trigger'ı, `teslim-hatirlatma` işi, postacı RPC'leri) YAZILDI ama push EDİLMEDİ ve `notifications_check.sql` henüz çalıştırılmadı; B2b (postacı Edge Function, cron → Edge Function) ve B3 (Dart) sırada (bkz. "Bildirimler (B2a)").
 Aşağıdaki "Tamamlananlar" listesi mock modun özelliklerini anlatır (ayrıntı için ilgili feature'ın koduna ve testlerine bak):
 - Uygulama iskeleti: Riverpod, go_router, "Nane ve mercan" teması (Nunito gömülü),
   5 sekmeli alt bar (Keşfet, Ara, Siparişlerim, Favoriler, Profil).
@@ -992,7 +1072,8 @@ telefon değiştirme, hesap silme.
 Sıradaki işler (Supabase dışı / sonraki aşamalar): gerçek ödeme (Aşama 2:
 iyzico/PayTR, `create_order` EXECUTE'unun Edge Function/webhook'a taşınması),
 iade akışı, işletme iptali, çalışan ekleme/çıkarma, admin paneli, push
-bildirimleri, ARB/freezed, e-posta değiştirme (gerekirse). Fiziksel cihazda
+bildirimleri (B2a veritabanı yazıldı, push edilmedi; sırada B2b postacı Edge
+Function ve B3 Dart), ARB/freezed, e-posta değiştirme (gerekirse). Fiziksel cihazda
 kamera ile QR, konum ve SMS denemeleri hâlâ yapılmadı.
 
 ## Kod tarzı
