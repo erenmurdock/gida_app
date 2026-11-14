@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gida_app/core/location/location_providers.dart';
 import 'package:gida_app/core/location/location_service.dart';
-import 'package:gida_app/core/map/map_tiles.dart';
+import 'package:gida_app/core/map/app_tile_layer.dart';
 import 'package:gida_app/core/utils/clock.dart';
 import 'package:gida_app/core/utils/formatters.dart';
 import 'package:gida_app/core/utils/geo.dart';

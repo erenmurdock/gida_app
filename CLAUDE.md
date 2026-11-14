@@ -30,7 +30,7 @@ işletmeye gidip teslim kodu veya QR ile teslim alır. Gelir modeli: işletmeden
 - State management: Riverpod
 - Navigasyon: go_router
 - Backend: Supabase (PostgreSQL + PostGIS, Auth, Storage, Realtime)
-- Harita: flutter_map (OpenStreetMap) — Google Maps yerine maliyet nedeniyle
+- Harita: flutter_map + Stadia Maps karoları (bkz. "Harita (Stadia)") — Google Maps yerine maliyet nedeniyle
 - Konum: geolocator
 - QR: qr_flutter (üretme), mobile_scanner (okuma); permission_handler yalnızca
   "Ayarları aç" için (kamera iznini mobile_scanner ister)
@@ -97,6 +97,37 @@ Kurallar:
 - Alt bar: beyaz zemin; seçili sekme `primary`, diğerleri `inactive`.
 - Material 3 yüzey tonlaması (`surfaceTint`) kapalı.
 - Dokunulabilir alanlar en az 44×44px.
+
+## Harita (Stadia)
+Kaynak: `lib/core/map/` (`app_tile_layer.dart`: `AppTileLayer`,
+`mapTilesEnabledProvider`, `stadiaApiKeyProvider`, `stadiaTileUrl`,
+`tileCacheKey`; `map_attribution.dart`: `MapAttribution`),
+`lib/core/constants/map_constants.dart` (URL, stil, kimlik, önbellek sınırı:
+tek yer). Testler `test/core/map/`.
+- **Karolar**: Stadia Maps, stil `alidade_smooth`, Retina (`{r}`), en çok
+  zoom 20. OpenStreetMap'in karo sunucusu KULLANILMAZ (ticari kullanımı ve
+  `com.example` istemcileri kabul etmiyor).
+- **Anahtar**: `STADIA_API_KEY` (`AppConfig.stadiaApiKey`), `SUPABASE_*` gibi
+  `--dart-define-from-file=env/dev.json` ile gelir (örnek: `env/dev.example.json`).
+  Anahtar boşsa OSM'ye GERİ DÖNÜLMEZ: karo katmanı kurulmaz, harita/iğneler/
+  attribution çalışır, debug'da tek uyarı loglanır. Mock modda da aynı.
+- **Prod**: dev anahtarıyla paylaşılmaz; prod için Stadia'da AYRI property /
+  anahtar açılır (ayrı `env/prod.json`). Ücretsiz plan yalnızca geliştirme ve
+  ticari olmayan kullanım içindir; pilotta (gerçek kullanıcı) Starter plana
+  geçilmeli. Kredi bitince Stadia 429 döner (karolar boş görünür).
+- **Kimlik**: `TileLayer.userAgentPackageName` = `MapConstants.userAgentPackageName`
+  (şimdilik `com.example.gida_app`, Android applicationId). Uygulama kimliği
+  değişince YALNIZCA bu satır güncellenir (iOS bundle id farklı:
+  `com.example.gidaApp`).
+- **Kaynak gösterimi**: `MapAttribution` her zaman görünür: "© Stadia Maps ·
+  © OpenMapTiles · © OpenStreetMap"; her biri kendi sayfasına gider (44px
+  yükseklik). Stadia şartı; kaldırılmaz.
+- **Önbellek**: flutter_map yerleşik `BuiltInMapCachingProvider`
+  (flutter_map ≥ 8.2, ek paket yok); boyut sınırı 100 MB
+  (`MapConstants.tileCacheMaxBytes`, yalnızca provider kurulurken uygulanır,
+  yumuşak sınır); tazelik sağlayıcının HTTP başlıklarına göre (`overrideFreshAge`
+  yok); anahtar `api_key`'siz URL'den üretilir (anahtar değişince önbellek
+  geçersiz olmaz). Toplu/önceden indirme YOK (Stadia şartları yasaklıyor).
 
 ## Tasarımlar
 - Tasarımlar `design/` klasöründe durur (ör. `design/kesfet.png`). Yeni ekran
@@ -867,6 +898,7 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
 ## Mevcut durum (13.11.2026)
 Supabase geçişi TAMAMLANDI: tüm migration'lar (şema, RLS, okuma RPC'leri, 6a, 7a, 8a) push edildi, kontrol betiklerinin hepsi geçti, `delete-account` deploy edildi, cron işleri aktif; uygulama emülatörde Supabase modunda uçtan uca denendi (bkz. "Supabase geçişi" bölümü). Varsayılan mod hâlâ mock (`DATA_SOURCE`); ödeme mock.
 Bildirimler B2a (veritabanı: token'lar, ayarlar, kuyruk, "paket çıktı" trigger'ı, `teslim-hatirlatma` işi, postacı RPC'leri; migration `20261113183812_bildirimler`) push EDİLDİ, `notifications_check.sql` 0 KALDI; B2b (postacı: `send-notifications` Edge Function + `bildirim-gonder` cron işi + Vault'tan okuyan tetikleyici; migration `20261113232135_bildirim_postaci`) push/deploy EDİLDİ, Vault sırları ve Edge Function secret'ları (`BILDIRIM_CRON_SECRET`, `FIREBASE_SERVICE_ACCOUNT`) tanımlı, `postaci_check.sql`, `account_jobs_check.sql` ve `business_rpcs_check.sql` 0 KALDI, cron işleri `teslim-hatirlatma` ve `bildirim-gonder` aktif, yanlış sırla 401 testi geçti; B3a (Dart, Android: paketler, kanallar, bağlamlı izin, token kaydı/silme, ön plan bildirimi) ve B3b (dokununca yönlendirme, ayarların `notification_settings`'e bağlanması, izin kartı) yazıldı; B4'te B2a/B2b/B3a/B3b emülatörde Supabase modunda uçtan uca denendi ve çalışıyor: izin sheet'i, token kaydı, çıkışta token silme, paket çıktı (metin, TR saati, fiyat), günde bir sınırı, işletme bazlı bildirim kapalıyken bildirim yok, 30 dk hatırlatma (tam beklenen dakikada), ön planda gösterim, üç dokunma yolu, beyaz liste, ayarlar ekranı (insert ve update yolları); Favoriler kartına işletme bazlı bildirim zili eklendi (bkz. "Bildirimler (B4)"). Hot restart kurulu APK'yı güncellemez (kapalıyken dokunma testi için `flutter run` yeniden); emülatörde arka plan teslimi birkaç dakika gecikebilir; iptal sonrası hatırlatma yok kuralı yalnızca kontrol betiğiyle sınandı; fiziksel cihaz ve iOS denenmedi.
+Harita: karolar OSM'den Stadia Maps'e taşındı (14.11.2026; `STADIA_API_KEY`, 100 MB önbellek, her zaman görünen attribution; anahtarsız karo yok, bkz. "Harita (Stadia)"); gerçek anahtarla emülatörde/cihazda denenmedi.
 Aşağıdaki "Tamamlananlar" listesi mock modun özelliklerini anlatır (ayrıntı için ilgili feature'ın koduna ve testlerine bak):
 - Uygulama iskeleti: Riverpod, go_router, "Nane ve mercan" teması (Nunito gömülü),
   5 sekmeli alt bar (Keşfet, Ara, Siparişlerim, Favoriler, Profil).
@@ -877,7 +909,7 @@ Aşağıdaki "Tamamlananlar" listesi mock modun özelliklerini anlatır (ayrınt
   QR + 6 haneli kod, onay diyaloglu iptal.
 - Siparişlerim (Aktif/Geçmiş), puanlama, "gelmedi" hesabı (`MockOrderRepository._resolve`).
 - Favoriler: İŞLETME bazlı, iyimser güncelleme, bildirim anahtarı (yalnızca tercih).
-- Ara: `SearchFilters` + `searchBags` (yan etkisiz), liste ve harita (flutter_map + OSM).
+- Ara: `SearchFilters` + `searchBags` (yan etkisiz), liste ve harita (flutter_map + Stadia Maps).
 - Konum: `core/location/` (cihaz konumu) + `locationPreferenceProvider` /
   `activeLocationProvider` (semt seçimi); mesafe modelde tutulmaz, `distanceKmProvider`.
 - Profil ve alt sayfaları (bilgiler, ödeme, konum, bildirimler, yardım, yasal),
@@ -1294,8 +1326,9 @@ Bilinen eksikler:
 - Giriş ekranlarının (`features/auth/presentation`: telefon, kod, ad) tasarımı
   GEÇİCİDİR, ileride yenilenecek. Mantık repository/provider katmanında
   olduğundan yalnızca ekranlar değiştirilir.
-- Harita yalnızca Ara sekmesinde; Keşfet'te harita yok. OSM'nin ücretsiz
-  karo sunucusu kullanılıyor (kullanım artarsa ücretli sağlayıcıya geçilmeli).
+- Harita yalnızca Ara sekmesinde (ve işletme başvurusundaki konum seçicide);
+  Keşfet'te harita yok. Karolar Stadia Maps'ten (bkz. "Harita (Stadia)");
+  ücretsiz plan ticari kullanıma uygun değil, pilotta Starter plana geçilmeli.
   Semt listesi sabit (5 Kadıköy semti); adres arama/ters geocoding yok
   ("Mevcut konumum" seçiliyken ad olarak "Mevcut konumun" yazar). Sipariş
   onayında mesafe gösterilmiyor (yalnızca "Adres").

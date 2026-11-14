@@ -6,8 +6,8 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../../core/constants/map_constants.dart';
 import '../../../../core/location/location_providers.dart';
-import '../../../../core/map/map_tiles.dart';
-import '../../../../core/map/osm_attribution.dart';
+import '../../../../core/map/app_tile_layer.dart';
+import '../../../../core/map/map_attribution.dart';
 import '../../../profile/presentation/providers/location_preference_providers.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/geo.dart';
@@ -117,7 +117,7 @@ class _SearchMapViewState extends ConsumerState<SearchMapView> {
             onTap: (_, _) => setState(() => _selectedId = null),
           ),
           children: [
-            const OsmTileLayer(),
+            const AppTileLayer(),
             MarkerLayer(
               markers: [
                 Marker(
@@ -140,7 +140,7 @@ class _SearchMapViewState extends ConsumerState<SearchMapView> {
             onPressed: _goToMyLocation,
           ),
         ),
-        const Positioned(left: 0, bottom: 0, child: OsmAttribution()),
+        const Positioned(left: 0, bottom: 0, child: MapAttribution()),
         if (selected != null)
           Positioned(
             left: 16,

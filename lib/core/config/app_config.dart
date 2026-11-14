@@ -9,6 +9,9 @@ class AppConfig {
   static const supabasePublishableKey = String.fromEnvironment(
     'SUPABASE_PUBLISHABLE_KEY',
   );
+
+  /// Stadia Maps harita anahtarı; boşsa harita karoları yüklenmez.
+  static const stadiaApiKey = String.fromEnvironment('STADIA_API_KEY');
   static const _dataSourceRaw = String.fromEnvironment(
     'DATA_SOURCE',
     defaultValue: 'mock',

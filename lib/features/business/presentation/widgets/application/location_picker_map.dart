@@ -3,8 +3,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../../core/constants/map_constants.dart';
-import '../../../../../core/map/map_tiles.dart';
-import '../../../../../core/map/osm_attribution.dart';
+import '../../../../../core/map/app_tile_layer.dart';
+import '../../../../../core/map/map_attribution.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/geo.dart';
 
@@ -46,7 +46,7 @@ class LocationPickerMap extends StatelessWidget {
                       onChanged(GeoPoint(tapped.latitude, tapped.longitude)),
                 ),
                 children: [
-                  const OsmTileLayer(),
+                  const AppTileLayer(),
                   MarkerLayer(
                     markers: [
                       Marker(
@@ -65,7 +65,7 @@ class LocationPickerMap extends StatelessWidget {
                   ),
                 ],
               ),
-              const Positioned(left: 0, bottom: 0, child: OsmAttribution()),
+              const Positioned(left: 0, bottom: 0, child: MapAttribution()),
             ],
           ),
         ),
