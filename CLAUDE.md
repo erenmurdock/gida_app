@@ -1364,3 +1364,7 @@ kamera ile QR, konum ve SMS denemeleri hâlâ yapılmadı.
 - `flutter analyze` uyarısız olmalı; `dart format` uygulanmış olmalı.
 - Widget'lar küçük ve tek sorumluluklu; iş mantığı provider/repository'de.
 - Yeni özellik eklerken ilgili repository için test yaz.
+- Satır sonları `.gitattributes` ile LF'ye sabit (çalışma ağacında da; yalnızca
+  `*.bat/*.cmd/*.ps1` CRLF). `core.autocrlf` ayarına gerek yok; Windows'ta
+  `flutter run` sonrası üretilen dosyalar artık "modified" görünmez. Yeni ikili
+  uzantı eklenirse `.gitattributes`'a `binary` olarak yazılır.
