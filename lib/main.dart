@@ -11,6 +11,7 @@ import 'core/supabase/supabase_bootstrap.dart';
 import 'core/theme/app_theme.dart';
 import 'features/favorites/presentation/providers/favorites_providers.dart';
 import 'features/notifications/presentation/providers/notification_providers.dart';
+import 'features/notifications/presentation/providers/notification_tap_provider.dart';
 import 'features/notifications/presentation/providers/push_sync_provider.dart';
 import 'features/profile/presentation/providers/location_preference_providers.dart';
 
@@ -54,6 +55,8 @@ class GidaApp extends ConsumerWidget {
     ref.listen(activeLocationProvider, (_, _) {});
     // Girişte ve her açılışta push token'ı senkronlanır (no-op olabilir).
     ref.watch(pushSyncProvider);
+    // Bildirime dokununca ilgili ekran (no-op olabilir).
+    ref.watch(notificationTapProvider);
     return MaterialApp.router(
       title: 'Gıda App',
       debugShowCheckedModeBanner: false,

@@ -59,8 +59,19 @@ class FakePushService implements PushService {
   @override
   Stream<String> get onTokenRefresh => refresh.stream;
 
+  /// Kapalıyken dokunulan bildirimin data'sı (tek seferlik).
+  Map<String, String>? initialTap;
+  final taps = StreamController<Map<String, String>>.broadcast();
+
   @override
-  Map<String, String>? get lastForegroundData => null;
+  Future<Map<String, String>?> getInitialTapData() async {
+    final data = initialTap;
+    initialTap = null;
+    return data;
+  }
+
+  @override
+  Stream<Map<String, String>> get onNotificationTap => taps.stream;
 }
 
 class FakeDeviceTokenRepository implements DeviceTokenRepository {

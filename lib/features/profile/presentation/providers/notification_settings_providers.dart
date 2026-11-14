@@ -1,14 +1,23 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/supabase/supabase_providers.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../data/mock_notification_settings_repository.dart';
 import '../../data/notification_settings_repository.dart';
+import '../../data/supabase_notification_settings_repository.dart';
 import '../../domain/notification_settings.dart';
 
 /// Bildirim tercihlerinin kaynağı. Supabase'e geçişte yalnızca burası değişir.
 final notificationSettingsRepositoryProvider =
-    Provider<NotificationSettingsRepository>(
-      (ref) => MockNotificationSettingsRepository(),
-    );
+    Provider<NotificationSettingsRepository>((ref) {
+      if (!ref.watch(isSupabaseModeProvider)) {
+        return MockNotificationSettingsRepository();
+      }
+      ref.watch(authUserProvider);
+      return SupabaseNotificationSettingsRepository(
+        ref.watch(supabaseClientProvider),
+      );
+    });
 
 /// Bildirim tercihleri. Anahtarlar anında tepki versin diye değişiklik önce
 /// burada yapılır, sonra kaydedilir; hata olursa geri alınır.

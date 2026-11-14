@@ -22,8 +22,13 @@ abstract interface class PushService {
 
   Stream<String> get onTokenRefresh;
 
-  /// Ön planda gelen son bildirimin data'sı (B3b'de dokunma yönlendirmesi).
-  Map<String, String>? get lastForegroundData;
+  /// Uygulamayı KAPALIYKEN bir bildirime dokunarak başlatan bildirimin
+  /// data'sı (yoksa null). Süreç başına bir kez okunmalıdır.
+  Future<Map<String, String>?> getInitialTapData();
+
+  /// Uygulama açıkken (arka plan ya da ön plan) bildirime dokunulunca
+  /// bildirimin data'sı.
+  Stream<Map<String, String>> get onNotificationTap;
 }
 
 class NoopPushService implements PushService {
@@ -51,5 +56,8 @@ class NoopPushService implements PushService {
   Stream<String> get onTokenRefresh => const Stream.empty();
 
   @override
-  Map<String, String>? get lastForegroundData => null;
+  Future<Map<String, String>?> getInitialTapData() async => null;
+
+  @override
+  Stream<Map<String, String>> get onNotificationTap => const Stream.empty();
 }

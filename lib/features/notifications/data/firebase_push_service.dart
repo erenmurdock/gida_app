@@ -21,22 +21,58 @@ class FirebasePushService implements PushService {
 
   Future<void>? _initialized;
   int _nextId = 0;
-  Map<String, String>? _lastData;
+  final _taps = StreamController<Map<String, String>>.broadcast();
 
   @override
   bool get isAvailable => true;
 
   @override
-  Map<String, String>? get lastForegroundData => _lastData;
+  Stream<Map<String, String>> get onNotificationTap => _taps.stream;
 
   @override
   Future<void> initialize() => _initialized ??= _initialize();
+
+  Map<String, String>? _decodePayload(String? payload) {
+    if (payload == null || payload.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(payload);
+      if (decoded is! Map) return null;
+      return {for (final e in decoded.entries) '${e.key}': '${e.value}'};
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Map<String, String> _stringify(Map<String, dynamic> data) => {
+    for (final e in data.entries) e.key: e.value.toString(),
+  };
+
+  @override
+  Future<Map<String, String>?> getInitialTapData() async {
+    await initialize();
+    final message = await _messaging.getInitialMessage();
+    if (message != null) return _stringify(message.data);
+    final details = await _local.getNotificationAppLaunchDetails();
+    if (details?.didNotificationLaunchApp ?? false) {
+      return _decodePayload(details?.notificationResponse?.payload);
+    }
+    return null;
+  }
 
   Future<void> _initialize() async {
     await _local.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       ),
+      // Ön planda gösterdiğimiz yerel bildirime dokunma.
+      onDidReceiveNotificationResponse: (response) {
+        final data = _decodePayload(response.payload);
+        if (data != null) _taps.add(data);
+      },
+    );
+    // Arka plandaki (sistemin gösterdiği) FCM bildirimine dokunma.
+    FirebaseMessaging.onMessageOpenedApp.listen(
+      (message) => _taps.add(_stringify(message.data)),
     );
     final android = _local
         .resolvePlatformSpecificImplementation<
@@ -56,10 +92,7 @@ class FirebasePushService implements PushService {
   }
 
   Future<void> _show(RemoteMessage message) async {
-    final data = {
-      for (final e in message.data.entries) e.key: e.value.toString(),
-    };
-    _lastData = data;
+    final data = _stringify(message.data);
     final notification = message.notification;
     if (notification == null) return;
     final channel = NotificationChannels.byId(
