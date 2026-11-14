@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/config/app_config.dart';
+import 'core/config/config_error_screen.dart';
 import 'core/notifications/firebase_bootstrap.dart';
 import 'core/router/app_router.dart';
 import 'core/supabase/supabase_bootstrap.dart';
@@ -19,6 +21,12 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('tr_TR');
   _registerFontLicense();
+  final issues = AppConfig.resolved.issues;
+  if (issues.isNotEmpty) {
+    // Yayın derlemesinde yapılandırma eksik/yanlış: uygulama açılmaz.
+    runApp(ConfigErrorApp(issues: issues));
+    return;
+  }
   await initSupabaseIfNeeded();
   final firebaseReady = await initFirebaseIfNeeded();
   // Yalnızca push etkinken okunur; mock modda yüklenmez.

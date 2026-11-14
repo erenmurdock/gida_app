@@ -129,6 +129,22 @@ tek yer). Testler `test/core/map/`.
   yok); anahtar `api_key`'siz URL'den üretilir (anahtar değişince önbellek
   geçersiz olmaz). Toplu/önceden indirme YOK (Stadia şartları yasaklıyor).
 
+## Yayın derlemesi
+Kaynak: `lib/core/config/app_config.dart` (`resolveAppConfig`, saf; testler
+`test/core/config/`), hata ekranı `config_error_screen.dart`.
+- Komut: `flutter build appbundle --release --dart-define-from-file=env/prod.json`
+  (örnek: `env/prod.example.json`; gerçek `env/prod.json` git'e girmez).
+- Release'de (`kReleaseMode`) veri kaynağı HER ZAMAN `supabase`: `DATA_SOURCE`
+  boşsa supabase; `mock` ya da bilinmeyen değer REDDEDİLİR. `SUPABASE_URL`,
+  `SUPABASE_PUBLISHABLE_KEY` ve `STADIA_API_KEY` zorunlu. Biri eksik/hatalıysa
+  `main` hiçbir servisi başlatmadan Türkçe "Uygulama yapılandırması eksik"
+  ekranını açar (yalnızca değişken adları; değerler ekranda/logda yok).
+- Debug/profile değişmedi: varsayılan mock, hiçbir değer zorunlu değil
+  (Stadia anahtarı yoksa karo yok).
+- Prod için AYRI Supabase projesi, ayrı Firebase projesi (`google-services.json`,
+  FCM servis hesabı) ve ayrı Stadia property/anahtarı kullanılır; dev
+  anahtarlarıyla paylaşılmaz.
+
 ## Tasarımlar
 - Tasarımlar `design/` klasöründe durur (ör. `design/kesfet.png`). Yeni ekran
   yaparken önce oradaki görsele bak.

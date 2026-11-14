@@ -1,0 +1,6 @@
+{
+  "DATA_SOURCE": "supabase",
+  "SUPABASE_URL": "",
+  "SUPABASE_PUBLISHABLE_KEY": "",
+  "STADIA_API_KEY": ""
+}
