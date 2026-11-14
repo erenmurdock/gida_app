@@ -3,11 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/notifications/firebase_bootstrap.dart';
 import 'core/router/app_router.dart';
 import 'core/supabase/supabase_bootstrap.dart';
 import 'core/theme/app_theme.dart';
 import 'features/favorites/presentation/providers/favorites_providers.dart';
+import 'features/notifications/presentation/providers/notification_providers.dart';
+import 'features/notifications/presentation/providers/push_sync_provider.dart';
 import 'features/profile/presentation/providers/location_preference_providers.dart';
 
 Future<void> main() async {
@@ -15,7 +19,18 @@ Future<void> main() async {
   await initializeDateFormatting('tr_TR');
   _registerFontLicense();
   await initSupabaseIfNeeded();
-  runApp(const ProviderScope(child: GidaApp()));
+  final firebaseReady = await initFirebaseIfNeeded();
+  // Yalnızca push etkinken okunur; mock modda yüklenmez.
+  final prefs = firebaseReady ? await SharedPreferences.getInstance() : null;
+  runApp(
+    ProviderScope(
+      overrides: [
+        firebaseReadyProvider.overrideWithValue(firebaseReady),
+        if (prefs != null) sharedPreferencesProvider.overrideWithValue(prefs),
+      ],
+      child: const GidaApp(),
+    ),
+  );
 }
 
 /// Gömülü Nunito'nun OFL lisansı, Flutter lisans sayfasında görünsün diye.
@@ -37,6 +52,8 @@ class GidaApp extends ConsumerWidget {
     // "Mevcut konumum" seçiliyse konum izni açılışta istenir; verilmezse
     // Moda kullanılır. Semt seçiliyse izin istenmez.
     ref.listen(activeLocationProvider, (_, _) {});
+    // Girişte ve her açılışta push token'ı senkronlanır (no-op olabilir).
+    ref.watch(pushSyncProvider);
     return MaterialApp.router(
       title: 'Gıda App',
       debugShowCheckedModeBanner: false,

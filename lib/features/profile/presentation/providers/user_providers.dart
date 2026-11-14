@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/supabase/supabase_providers.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../notifications/presentation/providers/notification_providers.dart';
 import '../../data/mock_user_repository.dart';
 import '../../data/supabase_user_repository.dart';
 import '../../data/user_repository.dart';
@@ -55,7 +56,14 @@ class CurrentUser extends AsyncNotifier<AppUser?> {
   }
 
   Future<void> deleteAccount() async {
+    final push = ref.read(pushServiceProvider);
     await _repository.deleteAccount();
+    // Sunucu verisi cascade silindi; yalnızca cihazdaki FCM token'ı temizlenir.
+    try {
+      await push.deleteToken();
+    } on Object {
+      // Silinen hesap için yerel temizlik hatası gösterilmez.
+    }
     if (ref.mounted) state = const AsyncData(null);
   }
 

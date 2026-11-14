@@ -539,8 +539,10 @@ rota) henüz YOK.
 Kaynak: Edge Function `supabase/functions/send-notifications/` (`index.ts`
 akış, `fcm.ts` saf parçalar, `google_auth.ts` OAuth, `fcm_test.ts`),
 `supabase/migrations/*_bildirim_postaci.sql`; kontrol betiği
-`supabase/tests/postaci_check.sql` (aynı düzen). YAZILDI; deploy/push
-kullanıcıda. B3 (Dart) henüz YOK.
+`supabase/tests/postaci_check.sql` (aynı düzen). Push/deploy EDİLDİ
+(migration `20261113232135_bildirim_postaci`, `send-notifications` deploy,
+Vault ve Edge Function sırları tanımlı, `bildirim-gonder` cron işi aktif,
+`postaci_check.sql` 0 KALDI, yanlış sırla 401 testi geçti). B3a (Dart, Android) yazıldı, bkz. "Bildirimler (B3a: uygulama)".
 
 - **Akış**: pg_cron `bildirim-gonder` (`* * * * *`) →
   `private.trigger_notification_sender()` (Vault'tan okur; biri yok/boşsa
@@ -633,6 +635,76 @@ kullanıcıda. B3 (Dart) henüz YOK.
   `son_hata` / `deneme_sayisi`; Dashboard → Edge Functions → Logs
   (`send-notifications: is=<id> sonuc=...`).
 
+### Bildirimler (B3a: uygulama, Android)
+Kaynak: `lib/features/notifications/` (`domain/`, `data/`, `presentation/`),
+`lib/core/notifications/firebase_bootstrap.dart`; testler
+`test/features/notifications/` (`fakes.dart`, `push_registration_test.dart`,
+`permission_prompt_test.dart`, `sign_out_order_test.dart`). YAZILDI; fiziksel
+cihazda/emülatörde uçtan uca denenmedi (`flutter build apk --debug` derleniyor; ilk derleme Gradle önbelleği soğukken ~5–10 dk sürebilir). Dokunma yönlendirmesi (bildirime
+basınca `/bag/<id>`, `/order/<id>`) B3b'de.
+
+- **Paketler**: `firebase_core`, `firebase_messaging` (17), `flutter_local_notifications`
+  (23), `shared_preferences`. Android: `isCoreLibraryDesugaringEnabled` +
+  `desugar_jdk_libs` (flutter_local_notifications şartı), manifest'te
+  `POST_NOTIFICATIONS` ve varsayılan kanal meta-data'sı (`paket_cikti`).
+  `compileSdk 37` / `-Xmx4G` değişmedi. Uygulama kimliği hâlâ
+  `com.example.gida_app` (`google-services.json` ile uyumlu).
+- **Etkin olma koşulu**: `initFirebaseIfNeeded()` yalnızca Android + `DATA_SOURCE=supabase`
+  iken `Firebase.initializeApp` çağırır, hata verirse `false` döner (uygulama
+  açılır). `main` sonucu `firebaseReadyProvider`'a, `SharedPreferences`'ı
+  `sharedPreferencesProvider`'a verir (yalnızca push etkinken yüklenir).
+  Etkin değilse (mock mod, iOS, testler) `pushServiceProvider` =
+  `NoopPushService` (`isAvailable == false`): izin sorulmaz, token
+  kaydedilmez, hiçbir şey çökmez.
+- **Soyutlamalar** (testte ezilir; sahteler `test/features/notifications/fakes.dart`):
+  `PushService` (`isAvailable, initialize, isPermissionGranted,
+  requestPermission, getToken, deleteToken, onTokenRefresh,
+  lastForegroundData`), `DeviceTokenRepository` (`register/unregister`;
+  `SupabaseDeviceTokenRepository` → `register_device_token(p_token,
+  p_platform: 'android')` / `unregister_device_token(p_token)`; GD001 →
+  `PushException(noSession)`, 22023 → `invalidParameter`, bkz.
+  `pushExceptionFromPostgrest`), `NotificationPermissionStore`
+  (`notif_permission_asked`, cihazda kalıcı, kullanıcıya göre anahtarlanmaz).
+- **FCM API notu**: `getToken/deleteToken/onTokenRefresh` firebase_messaging
+  17'de deprecated (yenisi `register`/`onRegistered` FID döndürür). Postacı
+  klasik kayıt token'ını (HTTP v1 `message.token`) beklediği için bilerek eski
+  API kullanılır (`// ignore: deprecated_member_use`); paket yükseltilirken
+  yeniden değerlendirilmeli.
+- **Kanallar** (`NotificationChannels`): `paket_cikti` ("Paket çıktı") ve
+  `teslim_hatirlatma` ("Teslim hatırlatması"), `Importance.high`; adlar
+  sunucudaki `channel_id` ile birebir. `FirebasePushService.initialize` kanalları
+  kurar. Ön planda gelen mesaj `FirebaseMessaging.onMessage` ile aynı
+  kanalda yerel bildirim olarak gösterilir; data payload JSON olarak
+  `payload`'a yazılır ve `lastForegroundData`'da saklanır (B3b kullanacak).
+- **İzin akışı** (Android 13+; açılışta İSTENMEZ): `ref.maybeAskNotificationPermission(context)`
+  (`notification_permission_prompt.dart`) iki yerde çağrılır: ilk (ya da
+  yeniden) EKLEME sonrası `favorite_feedback.dart` (`_reportAdded`; çıkarma ve
+  geri alma yolu sormaz) ve `OrderConfirmationScreen` açılınca (post-frame).
+  Kalıcı bayrak sheet gösterilmeden ÖNCE yazılır: kabul, "Şimdi değil",
+  kapatma, sistem izni reddi — hiçbirinde cihazda ikinci kez sorulmaz; izin
+  zaten varsa sorulmaz. Sheet: `notification_permission_sheet.dart`
+  ("Paketleri kaçırma", "Bildirimleri aç" / "Şimdi değil"). Sonradan izin
+  Profil/sistem ayarlarından verilirse bir sonraki açılışta token kaydedilir.
+- **Token yaşam döngüsü** (`PushRegistration.sync`, `pushSyncProvider`'ı
+  `GidaApp` izler): açılışta (oturum hatırlanıyorsa) ve her girişte; izin
+  VERİLMİŞSE `register` (her açılış, `son_gorulme` tazelensin), VERİLMEMİŞSE
+  (ayarlardan kapatılmış olabilir) cihazın token'ı varsa `unregister`.
+  `onTokenRefresh` izinliyse yeni token'ı kaydeder. Tüm hatalar (ağ, GD001)
+  yutulur + `debugPrint`.
+- **Çıkış**: `authRepositoryProvider` Supabase modunda `SupabaseAuthRepository`'yi
+  `NotifyingAuthRepository` ile sarar; `signOut` sırası: `unregister` (oturum
+  hâlâ geçerli) → FCM `deleteToken` → asıl çıkış; push adımları hata verse de
+  çıkış her durumda tamamlanır. Profil ve ad ekranındaki çıkışlar bu yoldan
+  gider. **Hesap silme**: `CurrentUser.deleteAccount`, repository başarısından
+  sonra yalnızca yerel `deleteToken` çağırır (sunucu cascade siler).
+- **Bilinen eksikler**: iOS yok. Firebase paketleri iOS'ta minimum iOS
+  sürümü/Podfile ayarı gerektirebilir; iOS derlemesi denenmedi (mağaza
+  hazırlığında APNs ile birlikte). Arka plan/kapalı uygulamada gelen
+  bildirime basınca yönlendirme B3b. Profil'deki bildirim tercihleri ekranı
+  hâlâ mock (sunucudaki `notification_settings`'e bağlı değil). Fiziksel
+  cihazda izin penceresi, token satırı (`device_tokens`) ve ön plan
+  bildirimi denenmedi.
+
 İstemci modelleri: `Business` ve `BusinessMember` (`business/domain`), `Bag` (`bag/domain`;
 `businessId` ile işletmeye bağlı, liste/detay için işletme adı, kategori,
 adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip döndürür),
@@ -713,7 +785,7 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
 
 ## Mevcut durum (13.11.2026)
 Supabase geçişi TAMAMLANDI: tüm migration'lar (şema, RLS, okuma RPC'leri, 6a, 7a, 8a) push edildi, kontrol betiklerinin hepsi geçti, `delete-account` deploy edildi, cron işleri aktif; uygulama emülatörde Supabase modunda uçtan uca denendi (bkz. "Supabase geçişi" bölümü). Varsayılan mod hâlâ mock (`DATA_SOURCE`); ödeme mock.
-Bildirimler B2a (veritabanı: token'lar, ayarlar, kuyruk, "paket çıktı" trigger'ı, `teslim-hatirlatma` işi, postacı RPC'leri) YAZILDI ama push EDİLMEDİ ve `notifications_check.sql` henüz çalıştırılmadı; B2b (postacı: `send-notifications` Edge Function + `bildirim-gonder` cron işi + Vault'tan okuyan tetikleyici, `postaci_check.sql`) da YAZILDI ama deploy/push EDİLMEDİ (bkz. "Bildirimler (B2b: postacı)" deploy sırası); B3 (Dart) sırada (bkz. "Bildirimler (B2a)").
+Bildirimler B2a (veritabanı: token'lar, ayarlar, kuyruk, "paket çıktı" trigger'ı, `teslim-hatirlatma` işi, postacı RPC'leri; migration `20261113183812_bildirimler`) push EDİLDİ, `notifications_check.sql` 0 KALDI; B2b (postacı: `send-notifications` Edge Function + `bildirim-gonder` cron işi + Vault'tan okuyan tetikleyici; migration `20261113232135_bildirim_postaci`) push/deploy EDİLDİ, Vault sırları ve Edge Function secret'ları (`BILDIRIM_CRON_SECRET`, `FIREBASE_SERVICE_ACCOUNT`) tanımlı, `postaci_check.sql`, `account_jobs_check.sql` ve `business_rpcs_check.sql` 0 KALDI, cron işleri `teslim-hatirlatma` ve `bildirim-gonder` aktif, yanlış sırla 401 testi geçti; B3a (Dart, Android: paketler, kanallar, bağlamlı izin, token kaydı/silme, ön plan bildirimi) YAZILDI, sunucu hazır olduğundan uçtan uca (cihaz/emülatör) denenmesi kaldı (bkz. "Bildirimler (B3a: uygulama)"); B3b (bildirime dokununca yönlendirme) sırada.
 Aşağıdaki "Tamamlananlar" listesi mock modun özelliklerini anlatır (ayrıntı için ilgili feature'ın koduna ve testlerine bak):
 - Uygulama iskeleti: Riverpod, go_router, "Nane ve mercan" teması (Nunito gömülü),
   5 sekmeli alt bar (Keşfet, Ara, Siparişlerim, Favoriler, Profil).
@@ -744,7 +816,7 @@ Aşağıdaki "Tamamlananlar" listesi mock modun özelliklerini anlatır (ayrınt
   önbellek hatası bu yüzden önlenir; regresyon testi `bag_sale_status_test.dart`).
 - Ortak parçalar: `core/widgets/` (onay diyaloğu, boş durum, kesik çizgili çerçeve,
   form alanı), `core/map/`, `core/utils/` (formatters, geo, turkey_time, turkish_text).
-- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (425 test, auth ve Supabase eşleyici testleri dahil;
+- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (452 test, auth, Supabase eşleyici ve bildirim testleri dahil;
   tüm paket ~110 sn, derleme dahil; 300 sn timeout yeterli).
 
 Supabase iskeleti (yalnızca bağlantı): `supabase_flutter` ekli; `AppConfig`
@@ -1170,8 +1242,8 @@ telefon değiştirme, hesap silme.
 Sıradaki işler (Supabase dışı / sonraki aşamalar): gerçek ödeme (Aşama 2:
 iyzico/PayTR, `create_order` EXECUTE'unun Edge Function/webhook'a taşınması),
 iade akışı, işletme iptali, çalışan ekleme/çıkarma, admin paneli, push
-bildirimleri (B2a veritabanı ve B2b postacı yazıldı, deploy/push edilmedi;
-sırada B3 Dart), ARB/freezed, e-posta değiştirme (gerekirse). Fiziksel cihazda
+bildirimleri (B2a veritabanı ve B2b postacı push/deploy edildi;
+B3a Dart yazıldı, sırada B3b dokunma yönlendirmesi), ARB/freezed, e-posta değiştirme (gerekirse). Fiziksel cihazda
 kamera ile QR, konum ve SMS denemeleri hâlâ yapılmadı.
 
 ## Kod tarzı

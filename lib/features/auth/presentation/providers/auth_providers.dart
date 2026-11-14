@@ -4,6 +4,8 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/supabase/supabase_providers.dart';
 import '../../data/auth_repository.dart';
 import '../../data/mock_auth_repository.dart';
+import '../../../notifications/data/notifying_auth_repository.dart';
+import '../../../notifications/presentation/providers/notification_providers.dart';
 import '../../data/supabase_auth_repository.dart';
 import '../../domain/signed_in_user.dart';
 
@@ -11,8 +13,11 @@ import '../../domain/signed_in_user.dart';
 /// girişli mock. Testlerde sahte repository ile ezilir.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return switch (ref.watch(dataSourceProvider)) {
-    DataSource.supabase => SupabaseAuthRepository(
-      ref.watch(supabaseClientProvider),
+    // Çıkışta önce push token'ı temizlenir (NotifyingAuthRepository).
+    DataSource.supabase => NotifyingAuthRepository(
+      SupabaseAuthRepository(ref.watch(supabaseClientProvider)),
+      ref.watch(pushServiceProvider),
+      ref.watch(deviceTokenRepositoryProvider),
     ),
     DataSource.mock => MockAuthRepository(),
   };

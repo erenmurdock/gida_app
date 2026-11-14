@@ -11,6 +11,9 @@
          butonunu gösterir. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Push bildirimleri (Android 13+). İzin uygulamada açılışta değil,
+         ilk favori/ilk siparişten sonra, kısa bir açıklamayla istenir. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:label="gida_app"
         android:name="${applicationName}"
@@ -37,6 +40,11 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Kanalsız (kanal adı taşımayan) FCM mesajları için varsayılan kanal;
+             uygulama bu kanalı açılışta kurar (bkz. FirebasePushService). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="paket_cikti" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

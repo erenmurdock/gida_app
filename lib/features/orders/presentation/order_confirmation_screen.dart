@@ -11,6 +11,7 @@ import '../../../core/utils/map_launcher.dart';
 import '../../../core/widgets/error_retry.dart';
 import '../../bag/presentation/widgets/circle_icon_button.dart';
 import '../../bag/presentation/widgets/pickup_info_card.dart';
+import '../../notifications/presentation/notification_permission_prompt.dart';
 import '../domain/order.dart';
 import 'order_error_message.dart';
 import 'providers/order_actions.dart';
@@ -105,6 +106,15 @@ class _OrderConfirmationViewState
   bool _cancelling = false;
 
   Order get _order => widget.order;
+
+  @override
+  void initState() {
+    super.initState();
+    // İlk siparişten sonra bildirim izni (cihazda bir kez sorulur).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.maybeAskNotificationPermission(context);
+    });
+  }
 
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
