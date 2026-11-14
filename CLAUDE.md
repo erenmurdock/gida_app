@@ -639,8 +639,12 @@ Vault ve Edge Function sırları tanımlı, `bildirim-gonder` cron işi aktif,
 Kaynak: `lib/features/notifications/` (`domain/`, `data/`, `presentation/`),
 `lib/core/notifications/firebase_bootstrap.dart`; testler
 `test/features/notifications/` (`fakes.dart`, `push_registration_test.dart`,
-`permission_prompt_test.dart`, `sign_out_order_test.dart`). YAZILDI; fiziksel
-cihazda/emülatörde uçtan uca denenmedi (`flutter build apk --debug` derleniyor; ilk derleme Gradle önbelleği soğukken ~5–10 dk sürebilir). Dokunma yönlendirmesi (bildirime
+`permission_prompt_test.dart`, `sign_out_order_test.dart`). YAZILDI ve Android
+emülatöründe gerçek sunucuya karşı denendi: izin sheet'i, token kaydı, arka
+planda ve ön planda bildirim (iki kanal) çalışıyor. Emülatörde arka plan
+teslimi birkaç dakika gecikebilir (emülatör/FCM kaynaklı; sunucu kuyruğu
+dakikalık). Fiziksel cihazda denenmedi. İlk `flutter build apk --debug`
+Gradle önbelleği soğukken ~5–10 dk sürebilir. Dokunma yönlendirmesi (bildirime
 basınca `/bag/<id>`, `/order/<id>`) B3b'de.
 
 - **Paketler**: `firebase_core`, `firebase_messaging` (17), `flutter_local_notifications`
@@ -702,8 +706,8 @@ basınca `/bag/<id>`, `/order/<id>`) B3b'de.
   hazırlığında APNs ile birlikte). Arka plan/kapalı uygulamada gelen
   bildirime basınca yönlendirme B3b. Profil'deki bildirim tercihleri ekranı
   hâlâ mock (sunucudaki `notification_settings`'e bağlı değil). Fiziksel
-  cihazda izin penceresi, token satırı (`device_tokens`) ve ön plan
-  bildirimi denenmedi.
+  cihazda (emülatör dışında) denenmedi; emülatörde arka plan teslimi
+  gecikebilir.
 
 İstemci modelleri: `Business` ve `BusinessMember` (`business/domain`), `Bag` (`bag/domain`;
 `businessId` ile işletmeye bağlı, liste/detay için işletme adı, kategori,
@@ -785,7 +789,7 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
 
 ## Mevcut durum (13.11.2026)
 Supabase geçişi TAMAMLANDI: tüm migration'lar (şema, RLS, okuma RPC'leri, 6a, 7a, 8a) push edildi, kontrol betiklerinin hepsi geçti, `delete-account` deploy edildi, cron işleri aktif; uygulama emülatörde Supabase modunda uçtan uca denendi (bkz. "Supabase geçişi" bölümü). Varsayılan mod hâlâ mock (`DATA_SOURCE`); ödeme mock.
-Bildirimler B2a (veritabanı: token'lar, ayarlar, kuyruk, "paket çıktı" trigger'ı, `teslim-hatirlatma` işi, postacı RPC'leri; migration `20261113183812_bildirimler`) push EDİLDİ, `notifications_check.sql` 0 KALDI; B2b (postacı: `send-notifications` Edge Function + `bildirim-gonder` cron işi + Vault'tan okuyan tetikleyici; migration `20261113232135_bildirim_postaci`) push/deploy EDİLDİ, Vault sırları ve Edge Function secret'ları (`BILDIRIM_CRON_SECRET`, `FIREBASE_SERVICE_ACCOUNT`) tanımlı, `postaci_check.sql`, `account_jobs_check.sql` ve `business_rpcs_check.sql` 0 KALDI, cron işleri `teslim-hatirlatma` ve `bildirim-gonder` aktif, yanlış sırla 401 testi geçti; B3a (Dart, Android: paketler, kanallar, bağlamlı izin, token kaydı/silme, ön plan bildirimi) YAZILDI, sunucu hazır olduğundan uçtan uca (cihaz/emülatör) denenmesi kaldı (bkz. "Bildirimler (B3a: uygulama)"); B3b (bildirime dokununca yönlendirme) sırada.
+Bildirimler B2a (veritabanı: token'lar, ayarlar, kuyruk, "paket çıktı" trigger'ı, `teslim-hatirlatma` işi, postacı RPC'leri; migration `20261113183812_bildirimler`) push EDİLDİ, `notifications_check.sql` 0 KALDI; B2b (postacı: `send-notifications` Edge Function + `bildirim-gonder` cron işi + Vault'tan okuyan tetikleyici; migration `20261113232135_bildirim_postaci`) push/deploy EDİLDİ, Vault sırları ve Edge Function secret'ları (`BILDIRIM_CRON_SECRET`, `FIREBASE_SERVICE_ACCOUNT`) tanımlı, `postaci_check.sql`, `account_jobs_check.sql` ve `business_rpcs_check.sql` 0 KALDI, cron işleri `teslim-hatirlatma` ve `bildirim-gonder` aktif, yanlış sırla 401 testi geçti; B3a (Dart, Android: paketler, kanallar, bağlamlı izin, token kaydı/silme, ön plan bildirimi) YAZILDI ve emülatörde denendi (izin sheet'i, token kaydı, arka/ön planda bildirim, iki kanal; arka plan teslimi emülatörde birkaç dakika gecikebilir), fiziksel cihazda denenmedi (bkz. "Bildirimler (B3a: uygulama)"); B3b (bildirime dokununca yönlendirme) sırada.
 Aşağıdaki "Tamamlananlar" listesi mock modun özelliklerini anlatır (ayrıntı için ilgili feature'ın koduna ve testlerine bak):
 - Uygulama iskeleti: Riverpod, go_router, "Nane ve mercan" teması (Nunito gömülü),
   5 sekmeli alt bar (Keşfet, Ara, Siparişlerim, Favoriler, Profil).
@@ -1243,7 +1247,7 @@ Sıradaki işler (Supabase dışı / sonraki aşamalar): gerçek ödeme (Aşama 
 iyzico/PayTR, `create_order` EXECUTE'unun Edge Function/webhook'a taşınması),
 iade akışı, işletme iptali, çalışan ekleme/çıkarma, admin paneli, push
 bildirimleri (B2a veritabanı ve B2b postacı push/deploy edildi;
-B3a Dart yazıldı, sırada B3b dokunma yönlendirmesi), ARB/freezed, e-posta değiştirme (gerekirse). Fiziksel cihazda
+B3a Dart yazıldı ve emülatörde denendi, sırada B3b dokunma yönlendirmesi), ARB/freezed, e-posta değiştirme (gerekirse). Fiziksel cihazda
 kamera ile QR, konum ve SMS denemeleri hâlâ yapılmadı.
 
 ## Kod tarzı
