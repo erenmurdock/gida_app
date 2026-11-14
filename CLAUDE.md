@@ -542,7 +542,7 @@ akış, `fcm.ts` saf parçalar, `google_auth.ts` OAuth, `fcm_test.ts`),
 `supabase/tests/postaci_check.sql` (aynı düzen). Push/deploy EDİLDİ
 (migration `20261113232135_bildirim_postaci`, `send-notifications` deploy,
 Vault ve Edge Function sırları tanımlı, `bildirim-gonder` cron işi aktif,
-`postaci_check.sql` 0 KALDI, yanlış sırla 401 testi geçti). B3a (Dart, Android) yazıldı, bkz. "Bildirimler (B3a: uygulama)".
+`postaci_check.sql` 0 KALDI, yanlış sırla 401 testi geçti). B3a (Dart, Android) yazıldı ve emülatörde denendi, bkz. "Bildirimler (B3a: uygulama)" ve "Bildirimler (B4)".
 
 - **Akış**: pg_cron `bildirim-gonder` (`* * * * *`) →
   `private.trigger_notification_sender()` (Vault'tan okur; biri yok/boşsa
@@ -640,12 +640,13 @@ Kaynak: `lib/features/notifications/` (`domain/`, `data/`, `presentation/`),
 `lib/core/notifications/firebase_bootstrap.dart`; testler
 `test/features/notifications/` (`fakes.dart`, `push_registration_test.dart`,
 `permission_prompt_test.dart`, `sign_out_order_test.dart`). YAZILDI ve Android
-emülatöründe gerçek sunucuya karşı denendi: izin sheet'i, token kaydı, arka
-planda ve ön planda bildirim (iki kanal) çalışıyor. Emülatörde arka plan
+emülatöründe Supabase modunda gerçek sunucuya karşı denendi (B4'te uçtan uca,
+bkz. "Bildirimler (B4)"): izin sheet'i, token kaydı, çıkışta token silme,
+arka planda ve ön planda bildirim (iki kanal) çalışıyor. Emülatörde arka plan
 teslimi birkaç dakika gecikebilir (emülatör/FCM kaynaklı; sunucu kuyruğu
-dakikalık). Fiziksel cihazda denenmedi. İlk `flutter build apk --debug`
-Gradle önbelleği soğukken ~5–10 dk sürebilir. Dokunma yönlendirmesi (bildirime
-basınca `/bag/<id>`, `/order/<id>`) B3b'de.
+dakikalık). Fiziksel cihazda ve iOS'ta denenmedi. İlk `flutter build apk --debug`
+Gradle önbelleği soğukken ~5–10 dk sürebilir. Dokunma yönlendirmesi B3b'de yazıldı
+(bkz. "Bildirimler (B3b)").
 
 - **Paketler**: `firebase_core`, `firebase_messaging` (17), `flutter_local_notifications`
   (23), `shared_preferences`. Android: `isCoreLibraryDesugaringEnabled` +
@@ -663,7 +664,7 @@ basınca `/bag/<id>`, `/order/<id>`) B3b'de.
 - **Soyutlamalar** (testte ezilir; sahteler `test/features/notifications/fakes.dart`):
   `PushService` (`isAvailable, initialize, isPermissionGranted,
   requestPermission, getToken, deleteToken, onTokenRefresh,
-  lastForegroundData`), `DeviceTokenRepository` (`register/unregister`;
+  getInitialTapData, onNotificationTap`), `DeviceTokenRepository` (`register/unregister`;
   `SupabaseDeviceTokenRepository` → `register_device_token(p_token,
   p_platform: 'android')` / `unregister_device_token(p_token)`; GD001 →
   `PushException(noSession)`, 22023 → `invalidParameter`, bkz.
@@ -679,7 +680,7 @@ basınca `/bag/<id>`, `/order/<id>`) B3b'de.
   sunucudaki `channel_id` ile birebir. `FirebasePushService.initialize` kanalları
   kurar. Ön planda gelen mesaj `FirebaseMessaging.onMessage` ile aynı
   kanalda yerel bildirim olarak gösterilir; data payload JSON olarak
-  `payload`'a yazılır ve `lastForegroundData`'da saklanır (B3b kullanacak).
+  `payload`'a yazılır (dokununca B3b okur).
 - **İzin akışı** (Android 13+; açılışta İSTENMEZ): `ref.maybeAskNotificationPermission(context)`
   (`notification_permission_prompt.dart`) iki yerde çağrılır: ilk (ya da
   yeniden) EKLEME sonrası `favorite_feedback.dart` (`_reportAdded`; çıkarma ve
@@ -703,11 +704,87 @@ basınca `/bag/<id>`, `/order/<id>`) B3b'de.
   sonra yalnızca yerel `deleteToken` çağırır (sunucu cascade siler).
 - **Bilinen eksikler**: iOS yok. Firebase paketleri iOS'ta minimum iOS
   sürümü/Podfile ayarı gerektirebilir; iOS derlemesi denenmedi (mağaza
-  hazırlığında APNs ile birlikte). Arka plan/kapalı uygulamada gelen
-  bildirime basınca yönlendirme B3b. Profil'deki bildirim tercihleri ekranı
-  hâlâ mock (sunucudaki `notification_settings`'e bağlı değil). Fiziksel
+  hazırlığında APNs ile birlikte). Profil'deki bildirim tercihleri ekranı
+  B3b'de sunucudaki `notification_settings`'e bağlandı. Fiziksel
   cihazda (emülatör dışında) denenmedi; emülatörde arka plan teslimi
   gecikebilir.
+
+### Bildirimler (B3b: dokunma ve ayarlar)
+Kaynak: `lib/features/notifications/domain/notification_route.dart`,
+`presentation/providers/notification_tap_provider.dart`,
+`notification_permission_status_provider.dart`,
+`lib/features/profile/data/supabase_notification_settings_repository.dart`,
+`profile/presentation/widgets/notification_permission_card.dart`; testler
+`test/features/notifications/` (`notification_route_test.dart`,
+`notification_tap_test.dart`, `notification_permission_card_test.dart`) ve
+`test/features/profile/notification_settings_server_test.dart`. YAZILDI,
+birim/widget testleri ağsız geçti; emülatörde Supabase modunda denendi ve
+çalışıyor (B4: üç dokunma yolu, beyaz liste, ayarlar ekranı insert ve update
+yolları; bkz. "Bildirimler (B4)"). Fiziksel cihazda ve iOS'ta denenmedi.
+
+- **Rota beyaz listesi** (`safeNotificationRoute`, saf): data'daki `rota`
+  yalnızca `/bag/<uuid>` ve `/order/<uuid>` ise geçer (tam eşleşme; sorgu,
+  fragman, alt yol, dış adres, `/`, uuid olmayan id, string olmayan değer →
+  null, yok sayılır). Dönen yol `AppRoutes.bag/order` ile yeniden üretilir
+  (uuid küçük harfe çevrilir); ham girdi hiç kullanılmaz.
+- **Üç dokunma yolu** (`PushService`): `getInitialTapData()` (kapalıyken;
+  `getInitialMessage` sonra yerel bildirimin başlatma ayrıntısı),
+  `onNotificationTap` (arka plan: `onMessageOpenedApp`; ön plan: yerel
+  bildirim yanıtı, `payload` JSON; bozuk JSON atlanır). `lastForegroundData`
+  kaldırıldı. No-op'ta `null` / boş akış.
+- **Uygulama** (`notificationTapProvider`, `GidaApp` izler; push yoksa no-op):
+  geçerli rota `pendingNotificationRouteProvider`'a yazılır. HAZIR = oturum
+  var + (Supabase modunda) profil okundu ve ad dolu (router redirect'iyle
+  aynı koşul). Hazırsa işletme modundaysa önce `switchToCustomer()`, sonra
+  `router.push(rota)` (geri tuşu mevcut sekmeye döner) ve bekleyen silinir;
+  hazır değilse bekler (oturum/profil değişince yeniden denenir). Çıkışta
+  bekleyen rota silinir. Çift yönlendirme: aynı rota
+  `notificationTapDedupeWindow` (2 sn, `clockProvider`) içinde ikinci kez
+  gelirse yok sayılır; tüketilen rota bir daha uygulanmaz.
+- **Ayarlar**: `SupabaseNotificationSettingsRepository` (`notification_settings`;
+  satır yoksa `paket_cikti`/`teslim_hatirlatma` ikisi AÇIK; `saveSettings` →
+  önce `update(paket_cikti, teslim_hatirlatma)` `eq user_id` + `select`; satır
+  dönmezse `insert(user_id, ...)`; insert 23505 verirse bir kez daha update.
+  `notification_settings`'e UPSERT KULLANILMAZ: `on conflict do update`
+  `user_id`'yi de set eder, update yetkisi sütun bazlı (yalnızca iki sütun)
+  olduğundan 42501 verir;
+  hatalar `NotificationSettingsFailure`, Türkçe mesaj, SnackBar'da). Repo
+  `isSupabaseModeProvider`'a göre seçilir, oturumla yeniden kurulur; iyimser
+  güncelleme + geri alma `NotificationSettingsNotifier`'da aynen. "Kampanya
+  ve duyurular" sunucuda karşılığı olmadığından Supabase modunda GİZLİ (mock
+  modda ve "yakında" notu aynen). Mock mod değişmedi.
+- **İzin kartı** (`NotificationPermissionCard`, ekranın üstü): durum
+  `notificationPermissionStatusProvider` (`unavailable | granted | notAsked |
+  denied`). Push yok / izin var → kart yok. Hiç sorulmadıysa "Bildirimleri
+  aç": bayrağı yazar, sistem iznini ister, verilirse `PushRegistration.sync()`
+  (token kaydı). Soruldu ve izin yoksa "Ayarları aç" (`appSettingsOpenerProvider`
+  = `openAppSettings`, testte ezilir); uygulamaya dönünce (resumed) izin
+  yeniden okunur, verilmişse token kaydedilir.
+- Bilinen eksikler: fiziksel cihaz ve iOS denenmedi; kampanya tercihi hiçbir yerde saklanmıyor
+  (Supabase'de gizli); bildirimde `tekil` kimlik olmadığından çift
+  yönlendirme koruması zaman penceresine dayanır.
+
+### Bildirimler (B4: emülatörde uçtan uca deneme)
+B2a/B2b/B3a/B3b birlikte Android emülatöründe, Supabase modunda, gerçek
+sunucuya karşı denendi ve ÇALIŞIYOR: izin sheet'i, token kaydı, çıkışta token
+silme, "paket çıktı" (metin, TR saati, fiyat), günde bir bildirim sınırı
+(`tekil_anahtar`), işletme bazlı bildirim kapalıyken bildirim gelmemesi,
+"teslime 30 dk kaldı" hatırlatması (tam beklenen dakikada), ön planda
+gösterim, üç dokunma yolu (kapalı / arka plan / ön plan), rota beyaz listesi,
+Profil → Bildirimler ekranı (insert ve update yolları).
+- Notlar: hot restart (R) kurulu APK'yı güncellemez; "kapalıyken dokunma"
+  testi için `flutter run` yeniden çalıştırılmalı. Emülatörde arka plan
+  teslimi birkaç dakika gecikebilir. "İptal sonrası hatırlatma yok" kuralı
+  yalnızca kontrol betiğiyle (`notifications_check.sql`) sınandı, uygulamada
+  denenmedi. Fiziksel cihaz ve iOS denenmedi.
+- **Favoriler kartında bildirim zili**: işletme bazlı anahtar daha önce
+  yalnızca "Bugün paket yok" kutusunda (`NoBagNotifyBox` anahtarı) vardı;
+  paketi olan kartta yoktu. `FavoriteBellButton` (kalbin yanı, 44px,
+  "Paket çıkınca bildirimi kapat/aç" etiketi; açıkken `notifications_active`
+  primary, kapalıyken `notifications_off_outlined` inactive) her kartta
+  görünür, `favorite_feedback.dart`'taki `setNotifyWithFeedback` ile iyimser
+  güncelleme + hata SnackBar'ı; mock modda da çalışır. Anahtar ve zil aynı
+  durumu (`item.notify`) paylaşır.
 
 İstemci modelleri: `Business` ve `BusinessMember` (`business/domain`), `Bag` (`bag/domain`;
 `businessId` ile işletmeye bağlı, liste/detay için işletme adı, kategori,
@@ -789,7 +866,7 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
 
 ## Mevcut durum (13.11.2026)
 Supabase geçişi TAMAMLANDI: tüm migration'lar (şema, RLS, okuma RPC'leri, 6a, 7a, 8a) push edildi, kontrol betiklerinin hepsi geçti, `delete-account` deploy edildi, cron işleri aktif; uygulama emülatörde Supabase modunda uçtan uca denendi (bkz. "Supabase geçişi" bölümü). Varsayılan mod hâlâ mock (`DATA_SOURCE`); ödeme mock.
-Bildirimler B2a (veritabanı: token'lar, ayarlar, kuyruk, "paket çıktı" trigger'ı, `teslim-hatirlatma` işi, postacı RPC'leri; migration `20261113183812_bildirimler`) push EDİLDİ, `notifications_check.sql` 0 KALDI; B2b (postacı: `send-notifications` Edge Function + `bildirim-gonder` cron işi + Vault'tan okuyan tetikleyici; migration `20261113232135_bildirim_postaci`) push/deploy EDİLDİ, Vault sırları ve Edge Function secret'ları (`BILDIRIM_CRON_SECRET`, `FIREBASE_SERVICE_ACCOUNT`) tanımlı, `postaci_check.sql`, `account_jobs_check.sql` ve `business_rpcs_check.sql` 0 KALDI, cron işleri `teslim-hatirlatma` ve `bildirim-gonder` aktif, yanlış sırla 401 testi geçti; B3a (Dart, Android: paketler, kanallar, bağlamlı izin, token kaydı/silme, ön plan bildirimi) YAZILDI ve emülatörde denendi (izin sheet'i, token kaydı, arka/ön planda bildirim, iki kanal; arka plan teslimi emülatörde birkaç dakika gecikebilir), fiziksel cihazda denenmedi (bkz. "Bildirimler (B3a: uygulama)"); B3b (bildirime dokununca yönlendirme) sırada.
+Bildirimler B2a (veritabanı: token'lar, ayarlar, kuyruk, "paket çıktı" trigger'ı, `teslim-hatirlatma` işi, postacı RPC'leri; migration `20261113183812_bildirimler`) push EDİLDİ, `notifications_check.sql` 0 KALDI; B2b (postacı: `send-notifications` Edge Function + `bildirim-gonder` cron işi + Vault'tan okuyan tetikleyici; migration `20261113232135_bildirim_postaci`) push/deploy EDİLDİ, Vault sırları ve Edge Function secret'ları (`BILDIRIM_CRON_SECRET`, `FIREBASE_SERVICE_ACCOUNT`) tanımlı, `postaci_check.sql`, `account_jobs_check.sql` ve `business_rpcs_check.sql` 0 KALDI, cron işleri `teslim-hatirlatma` ve `bildirim-gonder` aktif, yanlış sırla 401 testi geçti; B3a (Dart, Android: paketler, kanallar, bağlamlı izin, token kaydı/silme, ön plan bildirimi) ve B3b (dokununca yönlendirme, ayarların `notification_settings`'e bağlanması, izin kartı) yazıldı; B4'te B2a/B2b/B3a/B3b emülatörde Supabase modunda uçtan uca denendi ve çalışıyor: izin sheet'i, token kaydı, çıkışta token silme, paket çıktı (metin, TR saati, fiyat), günde bir sınırı, işletme bazlı bildirim kapalıyken bildirim yok, 30 dk hatırlatma (tam beklenen dakikada), ön planda gösterim, üç dokunma yolu, beyaz liste, ayarlar ekranı (insert ve update yolları); Favoriler kartına işletme bazlı bildirim zili eklendi (bkz. "Bildirimler (B4)"). Hot restart kurulu APK'yı güncellemez (kapalıyken dokunma testi için `flutter run` yeniden); emülatörde arka plan teslimi birkaç dakika gecikebilir; iptal sonrası hatırlatma yok kuralı yalnızca kontrol betiğiyle sınandı; fiziksel cihaz ve iOS denenmedi.
 Aşağıdaki "Tamamlananlar" listesi mock modun özelliklerini anlatır (ayrıntı için ilgili feature'ın koduna ve testlerine bak):
 - Uygulama iskeleti: Riverpod, go_router, "Nane ve mercan" teması (Nunito gömülü),
   5 sekmeli alt bar (Keşfet, Ara, Siparişlerim, Favoriler, Profil).
@@ -820,7 +897,7 @@ Aşağıdaki "Tamamlananlar" listesi mock modun özelliklerini anlatır (ayrınt
   önbellek hatası bu yüzden önlenir; regresyon testi `bag_sale_status_test.dart`).
 - Ortak parçalar: `core/widgets/` (onay diyaloğu, boş durum, kesik çizgili çerçeve,
   form alanı), `core/map/`, `core/utils/` (formatters, geo, turkey_time, turkish_text).
-- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (452 test, auth, Supabase eşleyici ve bildirim testleri dahil;
+- Testler: repository'ler, iş kuralları, ekran ve uçtan uca akışlar (487 test, auth, Supabase eşleyici ve bildirim testleri dahil;
   tüm paket ~110 sn, derleme dahil; 300 sn timeout yeterli).
 
 Supabase iskeleti (yalnızca bağlantı): `supabase_flutter` ekli; `AppConfig`
@@ -1199,7 +1276,7 @@ Bilinen eksikler:
   denenmedi). Supabase yanlış ve süresi geçmiş SMS kodu için aynı
   hatayı (`otp_expired`) döndürür; ekranda tek mesajla anlatılır.
 - Profil bilgileri, bildirim tercihleri ve konum tercihi yalnızca bellekte.
-  Bildirim tercihleri push gönderimine bağlı değil (2. aşama).
+  Bildirim tercihleri Supabase modunda sunucuya bağlı (B3b); mock modda yalnızca bellekte.
 - "Kart ekle" ve ödeme yöntemi "Değiştir" işlevsiz ("Yakında"). KVKK ve
   kullanım koşulları metni taslak; yayın öncesi hukuki metin gerekli.
 - Arama: mock modda istemcide süzülür (`searchBags` saf fonksiyonu,
@@ -1247,7 +1324,7 @@ Sıradaki işler (Supabase dışı / sonraki aşamalar): gerçek ödeme (Aşama 
 iyzico/PayTR, `create_order` EXECUTE'unun Edge Function/webhook'a taşınması),
 iade akışı, işletme iptali, çalışan ekleme/çıkarma, admin paneli, push
 bildirimleri (B2a veritabanı ve B2b postacı push/deploy edildi;
-B3a Dart yazıldı ve emülatörde denendi, sırada B3b dokunma yönlendirmesi), ARB/freezed, e-posta değiştirme (gerekirse). Fiziksel cihazda
+B3a/B3b Dart yazıldı ve B4'te emülatörde denendi; fiziksel cihaz ve iOS denenmedi), ARB/freezed, e-posta değiştirme (gerekirse). Fiziksel cihazda
 kamera ile QR, konum ve SMS denemeleri hâlâ yapılmadı.
 
 ## Kod tarzı

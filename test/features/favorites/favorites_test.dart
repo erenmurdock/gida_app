@@ -13,6 +13,7 @@ import 'package:gida_app/features/favorites/data/mock_favorites_repository.dart'
 import 'package:gida_app/features/favorites/domain/favorite_business.dart';
 import 'package:gida_app/features/favorites/presentation/providers/favorites_providers.dart';
 import 'package:gida_app/features/favorites/presentation/widgets/bag_availability_box.dart';
+import 'package:gida_app/features/favorites/presentation/widgets/favorite_business_card.dart';
 import 'package:gida_app/main.dart';
 
 final _today = DateTime.now();
@@ -259,6 +260,56 @@ void main() {
       await _load(tester);
       expect(find.byType(NavigationBar), findsOneWidget);
       expect(find.text('Favorilerim'), findsOneWidget);
+    });
+
+    testWidgets('zil düğmesi işletme bazlı bildirimi açıp kapatır', (
+      tester,
+    ) async {
+      // biz-1 paketli (switch yok), biz-9 paketsiz (switch var).
+      await tester.pumpWidget(_app(favorites: {'biz-1', 'biz-9'}));
+      await _openFavoritesTab(tester);
+
+      Finder bellOf(String name, String tooltip) => find.descendant(
+        of: find.ancestor(
+          of: find.text(name),
+          matching: find.byType(FavoriteBusinessCard),
+        ),
+        matching: find.byTooltip(tooltip),
+      );
+
+      // Paketli kartta da zil var; 44px dokunma alanı.
+      final bell = bellOf('Moda Fırını', 'Paket çıkınca bildirimi kapat');
+      expect(bell, findsOneWidget);
+      expect(tester.getSize(bell), const Size(44, 44));
+      expect(find.byIcon(Icons.notifications_active), findsNWidgets(2));
+
+      await tester.tap(bell);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        bellOf('Moda Fırını', 'Paket çıkınca bildirimi aç'),
+        findsOneWidget,
+      );
+      // Yalnızca o işletme değişti; paketsiz kartın zili ve anahtarı açık.
+      expect(find.byIcon(Icons.notifications_off_outlined), findsOneWidget);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+
+      // Paketsiz kartta zil, anahtarla aynı durumu paylaşır.
+      await tester.tap(
+        bellOf('Kadıköy Simitçisi', 'Paket çıkınca bildirimi kapat'),
+      );
+      await tester.pump();
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+
+      // Tekrar aç.
+      await tester.tap(bellOf('Moda Fırını', 'Paket çıkınca bildirimi aç'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        bellOf('Moda Fırını', 'Paket çıkınca bildirimi kapat'),
+        findsOneWidget,
+      );
+      await _load(tester);
     });
 
     testWidgets('kalple çıkarılır, "Geri al" geri getirir', (tester) async {

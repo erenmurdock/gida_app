@@ -5,6 +5,7 @@ import '../../../bag/presentation/widgets/category_thumbnail.dart';
 import '../../domain/favorite_business.dart';
 import 'bag_availability_box.dart';
 import 'business_meta_row.dart';
+import 'favorite_bell_button.dart';
 import 'favorite_heart_button.dart';
 import 'no_bag_notify_box.dart';
 
@@ -66,6 +67,10 @@ class FavoriteBusinessCard extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+              FavoriteBellButton(
+                notify: item.notify,
+                onChanged: onNotifyChanged,
               ),
               FavoriteHeartButton(onPressed: onRemove),
             ],
