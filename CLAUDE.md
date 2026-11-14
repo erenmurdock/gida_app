@@ -1325,7 +1325,8 @@ Bilinen eksikler:
   hatayı (`otp_expired`) döndürür; ekranda tek mesajla anlatılır.
 - Profil bilgileri, bildirim tercihleri ve konum tercihi yalnızca bellekte.
   Bildirim tercihleri Supabase modunda sunucuya bağlı (B3b); mock modda yalnızca bellekte.
-- "Kart ekle" ve ödeme yöntemi "Değiştir" işlevsiz ("Yakında"). KVKK ve
+- Mock modda "Kart ekle" işlevsiz ("Yakında"); ödeme özetindeki "Değiştir" kaldırıldı
+  (bkz. "İşlevsiz butonlar"). KVKK ve
   kullanım koşulları metni taslak; yayın öncesi hukuki metin gerekli.
 - Arama: mock modda istemcide süzülür (`searchBags` saf fonksiyonu,
   `nearbyBagsProvider` üstünde); Supabase modunda `search_bags` RPC'siyle
@@ -1348,8 +1349,22 @@ Bilinen eksikler:
   Semt listesi sabit (5 Kadıköy semti); adres arama/ters geocoding yok
   ("Mevcut konumum" seçiliyken ad olarak "Mevcut konumun" yazar). Sipariş
   onayında mesafe gösterilmiyor (yalnızca "Adres").
-- İşlevsiz butonlar: Keşfet'teki bildirim zili, paylaş, ödeme yöntemi
-  "Değiştir" ("Yakında"), "Tümünü gör" (şimdilik Ara'ya gider).
+- İşlevsiz butonlar (temizlendi, 14.11.2026). KALDIRILDI, ileride geri
+  eklenecek:
+  - Keşfet başlığındaki zil: bildirim geçmişi (gelen kutusu) yazılınca geri
+    gelir (`notification_outbox` istemciye kapalı; okuma RPC'si + ekran gerekir).
+  - Paket detayındaki paylaş ikonu: uygulama mağaza bağlantısı/derin bağlantı
+    hazır olunca (`BagHeroHeader`'a `onShare` geri eklenir).
+  - Ödeme özetindeki kart satırında "Değiştir": gerçek ödeme (iyzico/PayTR
+    saklı kart) gelince; şimdilik `PaymentMethodTile` yalnızca bilgi.
+  Supabase modunda Profil'de "Ödeme yöntemleri" satırı GİZLİ ve
+  `/profil/odeme` rotası Profil'e yönlendirir (mock modda aynen; "Kart ekle"
+  "Yakında"); gerçek ödemeyle birlikte açılacak.
+  "Tümünü gör" (Keşfet) artık gerçek: Ara'yı liste modunda açar
+  (`searchViewModeProvider`, `searchBrowseAllProvider`); Keşfet'te seçili
+  kategori varsa Ara'nın kategori süzgeci o kategoriyle gelir, yoksa kategori
+  süzgeci temizlenir ve tüm paketler listelenir (diğer filtreler korunur).
+  Mock'a özgü kalanlar: çıkış SnackBar'ı, kampanya anahtarı.
 - Modeller düz sınıf; freezed/json_serializable henüz kullanılmıyor.
 - Metinler kod içinde; ARB dosyalarına taşınmadı.
 - Görünüm (Profil ve işletme ekranları dahil), yol tarifi, QR

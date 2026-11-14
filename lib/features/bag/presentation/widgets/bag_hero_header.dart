@@ -6,19 +6,13 @@ import 'category_thumbnail.dart';
 import 'circle_icon_button.dart';
 import 'remaining_badge.dart';
 
-/// 232px üst görsel alanı: kategori zemini, geri / paylaş / favori butonları
+/// 232px üst görsel alanı: kategori zemini, geri / favori butonları
 /// ve kalan paket etiketi. Durum çubuğunun altına kadar uzanır.
 class BagHeroHeader extends StatelessWidget {
-  const BagHeroHeader({
-    super.key,
-    required this.bag,
-    required this.onBack,
-    required this.onShare,
-  });
+  const BagHeroHeader({super.key, required this.bag, required this.onBack});
 
   final Bag bag;
   final VoidCallback onBack;
-  final VoidCallback onShare;
 
   static const height = 232.0;
 
@@ -44,17 +38,7 @@ class BagHeroHeader extends StatelessWidget {
           Positioned(
             right: 16,
             top: topInset + 8,
-            child: Row(
-              children: [
-                CircleIconButton(
-                  icon: Icons.ios_share,
-                  tooltip: 'Paylaş',
-                  onPressed: onShare,
-                ),
-                const SizedBox(width: 8),
-                BagFavoriteButton(businessId: bag.businessId),
-              ],
-            ),
+            child: BagFavoriteButton(businessId: bag.businessId),
           ),
           Positioned(
             left: 16,

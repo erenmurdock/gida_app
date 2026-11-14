@@ -100,13 +100,13 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('paylaş "Yakında" gösterir', (tester) async {
+  testWidgets('paylaş butonu yok (favori ve geri var)', (tester) async {
     await tester.pumpWidget(_app(_at(15)));
     await _openDetail(tester, 'Moda Fırını');
 
-    await tester.tap(find.byTooltip('Paylaş'));
-    await tester.pump();
-    expect(find.text('Yakında'), findsOneWidget);
+    expect(find.byTooltip('Paylaş'), findsNothing);
+    expect(find.byIcon(Icons.ios_share), findsNothing);
+    expect(find.byTooltip('Geri'), findsOneWidget);
   });
 
   testWidgets('tükenmiş pakette buton pasif ve "Tükendi"', (tester) async {

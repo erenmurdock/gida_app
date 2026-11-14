@@ -13,6 +13,7 @@ import 'package:gida_app/features/search/presentation/widgets/map_bag_card.dart'
 import 'package:gida_app/features/search/presentation/widgets/price_marker.dart';
 import 'package:gida_app/features/search/presentation/widgets/search_result_tile.dart';
 import 'package:gida_app/main.dart';
+import 'package:gida_app/features/search/presentation/widgets/view_mode_toggle.dart';
 
 /// Konum izni verilmemiş gibi davranır (varsayılan Moda kullanılır).
 class _NoLocation implements LocationService {
@@ -95,6 +96,36 @@ void main() {
     expect(find.text('1 paket bulundu'), findsOneWidget);
     expect(_resultNamed('Bahariye Pastanesi'), findsOneWidget);
     expect(find.bySemanticsLabel('Filtreler, 1 aktif'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Keşfet "Tümünü gör": seçili kategoriyle Ara liste modunda açılır',
+    (tester) async {
+      await tester.pumpWidget(_app());
+      await _load(tester);
+      await tester.tap(find.text('Pastane').first);
+      await _load(tester);
+      await tester.tap(find.text('Tümünü gör'));
+      await _load(tester);
+
+      expect(find.byType(SearchResultTile), findsOneWidget);
+      expect(_resultNamed('Bahariye Pastanesi'), findsOneWidget);
+      expect(find.bySemanticsLabel('Filtreler, 1 aktif'), findsOneWidget);
+      expect(find.byType(MapBagCard), findsNothing);
+    },
+  );
+
+  testWidgets('Keşfet "Tümünü gör": kategori yoksa tüm paketler listelenir', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app());
+    await _load(tester);
+    await tester.tap(find.text('Tümünü gör'));
+    await _load(tester);
+
+    // Kategori ızgarası değil, sonuç listesi açılır; filtre rozeti yok.
+    expect(find.text('Ne arıyorsun?'), findsNothing);
+    expect(find.byType(SearchResultTile), findsWidgets);
   });
 
   testWidgets('arama: 300ms bekler, sonuçları ve "Son 1 paket"i gösterir', (

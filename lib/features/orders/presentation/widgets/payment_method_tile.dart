@@ -3,22 +3,17 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/payment.dart';
 
-/// Kayıtlı kart ve "Değiştir" bağlantısı.
+/// Kayıtlı kart bilgisi (yalnızca bilgi; değiştirme gerçek ödemeyle gelecek).
 class PaymentMethodTile extends StatelessWidget {
-  const PaymentMethodTile({
-    super.key,
-    required this.method,
-    required this.onChange,
-  });
+  const PaymentMethodTile({super.key, required this.method});
 
   final PaymentMethod method;
-  final VoidCallback? onChange;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
@@ -58,19 +53,6 @@ class PaymentMethodTile extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
-          ),
-          TextButton(
-            onPressed: onChange,
-            style: TextButton.styleFrom(
-              minimumSize: const Size(44, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-            ),
-            child: Text(
-              'Değiştir',
-              style: textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
             ),
           ),
         ],

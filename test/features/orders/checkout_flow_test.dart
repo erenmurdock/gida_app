@@ -101,9 +101,9 @@ void main() {
     expect(find.text('${_price(240)} tasarruf'), findsOneWidget);
     expect(button(increase).onPressed, isNull);
 
-    await tester.tap(find.text('Değiştir'));
-    await tester.pump();
-    expect(find.text('Yakında'), findsOneWidget);
+    // Kart satırı yalnızca bilgi: "Değiştir" yok.
+    expect(find.text('Değiştir'), findsNothing);
+    expect(find.text('Ödeme yöntemi'), findsOneWidget);
 
     // Ödeme sırasında yükleniyor göstergesi.
     await tester.tap(find.text('${_price(120)} öde'));

@@ -26,11 +26,10 @@ class SearchScreen extends ConsumerStatefulWidget {
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   static const _gutter = EdgeInsets.symmetric(horizontal: 20);
 
-  SearchViewMode _mode = SearchViewMode.list;
-
   @override
   Widget build(BuildContext context) {
     final filters = ref.watch(searchFiltersProvider);
+    final browseAll = ref.watch(searchBrowseAllProvider);
 
     return Scaffold(
       body: SafeArea(
@@ -55,7 +54,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             const QuickFilterChips(padding: _gutter),
             const SizedBox(height: 8),
             Expanded(
-              child: filters.isEmpty
+              child: filters.isEmpty && !browseAll
                   ? ListView(
                       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                       children: [
@@ -67,8 +66,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       ],
                     )
                   : _Results(
-                      mode: _mode,
-                      onModeChanged: (mode) => setState(() => _mode = mode),
+                      mode: ref.watch(searchViewModeProvider),
+                      onModeChanged: (mode) =>
+                          ref.read(searchViewModeProvider.notifier).state =
+                              mode,
                     ),
             ),
           ],

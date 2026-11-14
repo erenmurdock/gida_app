@@ -6,6 +6,9 @@ import '../../../core/router/app_router.dart';
 import '../../orders/presentation/providers/order_providers.dart';
 import '../../bag/presentation/providers/bag_providers.dart';
 import '../../profile/presentation/providers/location_preference_providers.dart';
+import '../../search/presentation/providers/search_providers.dart';
+import '../../search/presentation/widgets/view_mode_toggle.dart';
+import 'providers/discover_providers.dart';
 import 'widgets/active_order_section.dart';
 import 'widgets/category_chips.dart';
 import 'widgets/discover_header.dart';
@@ -23,6 +26,22 @@ class DiscoverScreen extends ConsumerWidget {
   Future<Object?> _refresh(WidgetRef ref) {
     ref.invalidate(activeOrdersProvider);
     return ref.refresh(nearbyBagsProvider.future);
+  }
+
+  /// Ara sekmesini liste görünümünde açar; Keşfet'te seçili kategori varsa
+  /// Ara'nın kategori filtresi o kategoriyle gelir (yoksa kategori süzgeci
+  /// temizlenir, tüm paketler listelenir).
+  void _showAll(BuildContext context, WidgetRef ref) {
+    final category = ref.read(selectedCategoryProvider);
+    final notifier = ref.read(searchFiltersProvider.notifier);
+    notifier.apply(
+      ref
+          .read(searchFiltersProvider)
+          .copyWith(categories: category == null ? {} : {category}),
+    );
+    ref.read(searchBrowseAllProvider.notifier).state = true;
+    ref.read(searchViewModeProvider.notifier).state = SearchViewMode.list;
+    context.go(AppRoutes.search);
   }
 
   @override
@@ -74,8 +93,7 @@ class DiscoverScreen extends ConsumerWidget {
                 child: SectionHeader(
                   title: 'Yakınındaki paketler',
                   actionLabel: 'Tümünü gör',
-                  // Tam liste ekranı gelene kadar arama sekmesine yönlendirir.
-                  onAction: () => context.go(AppRoutes.search),
+                  onAction: () => _showAll(context, ref),
                 ),
               ),
               const SizedBox(height: 8),

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 
 import '../../../profile/presentation/providers/location_preference_providers.dart';
 import '../../../../core/utils/clock.dart';
@@ -8,12 +9,22 @@ import '../../../bag/domain/bag_category.dart';
 import '../../../bag/presentation/providers/bag_providers.dart';
 import '../../domain/bag_search.dart';
 import '../../domain/search_filters.dart';
+import '../widgets/view_mode_toggle.dart';
 
 /// Ara sekmesinin tek durum nesnesi.
 final searchFiltersProvider =
     NotifierProvider<SearchFiltersNotifier, SearchFilters>(
       SearchFiltersNotifier.new,
     );
+
+/// Ara sonuç görünümü (liste/harita). Keşfet "Tümünü gör" listeyi zorlar.
+final searchViewModeProvider = StateProvider<SearchViewMode>(
+  (ref) => SearchViewMode.list,
+);
+
+/// Filtre yokken de sonuç listesini göster (başlangıç kategori ızgarası yerine).
+/// Keşfet "Tümünü gör" açar; filtreleri temizlemek kapatır.
+final searchBrowseAllProvider = StateProvider<bool>((ref) => false);
 
 class SearchFiltersNotifier extends Notifier<SearchFilters> {
   @override
@@ -48,7 +59,10 @@ class SearchFiltersNotifier extends Notifier<SearchFilters> {
   );
 
   /// "Filtreleri temizle": arama metni dahil her şeyi sıfırlar.
-  void clearAll() => state = const SearchFilters();
+  void clearAll() {
+    ref.read(searchBrowseAllProvider.notifier).state = false;
+    state = const SearchFilters();
+  }
 }
 
 /// Verilen filtrelere göre sonuçlar (filtre panelindeki canlı sayı için de).

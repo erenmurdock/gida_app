@@ -69,12 +69,6 @@ class _BagDetailView extends StatelessWidget {
   final DateTime now;
   final double distanceKm;
 
-  void _showComingSoon(BuildContext context) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Yakında')));
-  }
-
   /// Ödeme özetini açar; sipariş oluşursa detayın yerine onay ekranı gelir.
   Future<void> _reserve(BuildContext context) async {
     final order = await showCheckoutSheet(context, bag: bag);
@@ -116,11 +110,7 @@ class _BagDetailView extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            BagHeroHeader(
-              bag: bag,
-              onBack: () => _back(context),
-              onShare: () => _showComingSoon(context),
-            ),
+            BagHeroHeader(bag: bag, onBack: () => _back(context)),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
               child: Column(

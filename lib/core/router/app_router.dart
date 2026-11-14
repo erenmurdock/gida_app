@@ -186,9 +186,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) =>
             PhoneChangeCodeScreen(phone: state.extra! as String),
       ),
+      // Ödeme yöntemleri yalnızca mock modda; Supabase'de Profil'e döner.
+      GoRoute(
+        path: AppRoutes.profilePayment,
+        redirect: (context, state) =>
+            ref.read(isSupabaseModeProvider) ? AppRoutes.profile : null,
+        builder: (context, state) => const PaymentMethodsScreen(),
+      ),
       for (final (path, screen) in [
         (AppRoutes.profilePersonalInfo, const PersonalInfoScreen()),
-        (AppRoutes.profilePayment, const PaymentMethodsScreen()),
         (AppRoutes.profileLocation, const LocationScreen()),
         (AppRoutes.profileNotifications, const NotificationSettingsScreen()),
         (AppRoutes.profileHelp, const HelpScreen()),

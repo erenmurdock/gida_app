@@ -21,6 +21,8 @@ import 'package:gida_app/features/profile/presentation/widgets/impact_card.dart'
 import 'package:gida_app/features/profile/presentation/widgets/settings_tile.dart';
 import 'package:gida_app/main.dart';
 
+import '../auth/fake_auth_repository.dart';
+
 /// Konum izni verilmemiş gibi davranır (varsayılan Moda kullanılır).
 class _NoLocation implements LocationService {
   @override
@@ -80,6 +82,27 @@ Future<void> _back(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Supabase modunda "Ödeme yöntemleri" menüde yok', (tester) async {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    binding.platformDispatcher.views.first
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(binding.platformDispatcher.views.first.reset);
+    await tester.pumpWidget(
+      authApp(FakeAuthRepository(user: FakeAuthRepository.signedIn)),
+    );
+    await settle(tester);
+    await tester.tap(find.text('Profil'));
+    await settle(tester);
+
+    expect(
+      find.widgetWithText(SettingsTile, 'Kişisel bilgiler'),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(SettingsTile, 'Ödeme yöntemleri'), findsNothing);
+    expect(find.widgetWithText(SettingsTile, 'Konum'), findsOneWidget);
+  });
+
   setUp(() {
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
     binding.platformDispatcher.views.first

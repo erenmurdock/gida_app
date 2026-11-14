@@ -105,12 +105,15 @@ class _ProfileBody extends ConsumerWidget {
               title: 'Kişisel bilgiler',
               onTap: () => context.push(AppRoutes.profilePersonalInfo),
             ),
-            SettingsTile(
-              icon: Icons.credit_card_outlined,
-              title: 'Ödeme yöntemleri',
-              value: '•••• $last4',
-              onTap: () => context.push(AppRoutes.profilePayment),
-            ),
+            // Gerçek ödeme gelene kadar yalnızca mock modda (Supabase'de kart
+            // yönetimi yok).
+            if (!ref.watch(isSupabaseModeProvider))
+              SettingsTile(
+                icon: Icons.credit_card_outlined,
+                title: 'Ödeme yöntemleri',
+                value: '•••• $last4',
+                onTap: () => context.push(AppRoutes.profilePayment),
+              ),
             SettingsTile(
               icon: Icons.location_on_outlined,
               title: 'Konum',

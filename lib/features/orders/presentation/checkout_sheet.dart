@@ -57,12 +57,6 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   int get _maxQuantity =>
       max(1, min(Order.maxPerBusinessPerDay, _bag.remainingCount));
 
-  void _showComingSoon() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Yakında')));
-  }
-
   Future<void> _pay() async {
     setState(() {
       _submitting = true;
@@ -116,10 +110,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                       }),
               ),
               const SizedBox(height: 16),
-              PaymentMethodTile(
-                method: method,
-                onChange: _submitting ? null : _showComingSoon,
-              ),
+              PaymentMethodTile(method: method),
               const SizedBox(height: 20),
               PriceBreakdown(
                 quantity: _quantity,

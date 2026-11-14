@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 
-/// Konum bilgisi ve bildirim butonundan oluşan üst başlık.
+/// Konum seçiciden oluşan üst başlık.
 class DiscoverHeader extends StatelessWidget {
   const DiscoverHeader({
     super.key,
@@ -25,7 +25,6 @@ class DiscoverHeader extends StatelessWidget {
             onTap: onLocationTap,
           ),
         ),
-        const _NotificationButton(),
       ],
     );
   }
@@ -101,29 +100,6 @@ class _LocationSelector extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NotificationButton extends StatelessWidget {
-  const _NotificationButton();
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.surface,
-      shape: const CircleBorder(),
-      child: IconButton(
-        tooltip: 'Bildirimler',
-        // Bildirimler 2. aşamada eklenecek.
-        onPressed: () {},
-        iconSize: 22,
-        constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-        icon: const Icon(
-          Icons.notifications_none_rounded,
-          color: AppColors.textPrimary,
         ),
       ),
     );
