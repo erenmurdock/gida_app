@@ -7,6 +7,7 @@ import '../../data/mock_user_repository.dart';
 import '../../data/supabase_user_repository.dart';
 import '../../data/user_repository.dart';
 import '../../domain/app_user.dart';
+import 'location_preference_providers.dart';
 
 /// Hesap verisinin kaynağı: Supabase modunda `users` tablosu, değilse mock.
 final userRepositoryProvider = Provider<UserRepository>(
@@ -58,6 +59,8 @@ class CurrentUser extends AsyncNotifier<AppUser?> {
   Future<void> deleteAccount() async {
     final push = ref.read(pushServiceProvider);
     await _repository.deleteAccount();
+    // Mock modda oturum kapanmaz; cihazdaki konum tercihi yine de silinir.
+    ref.read(locationPreferenceProvider.notifier).reset();
     // Sunucu verisi cascade silindi; yalnızca cihazdaki FCM token'ı temizlenir.
     try {
       await push.deleteToken();

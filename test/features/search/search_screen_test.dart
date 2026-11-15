@@ -13,7 +13,6 @@ import 'package:gida_app/features/search/presentation/widgets/map_bag_card.dart'
 import 'package:gida_app/features/search/presentation/widgets/price_marker.dart';
 import 'package:gida_app/features/search/presentation/widgets/search_result_tile.dart';
 import 'package:gida_app/main.dart';
-import 'package:gida_app/features/search/presentation/widgets/view_mode_toggle.dart';
 
 /// Konum izni verilmemiş gibi davranır (varsayılan Moda kullanılır).
 class _NoLocation implements LocationService {

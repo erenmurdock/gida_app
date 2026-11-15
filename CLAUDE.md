@@ -1323,7 +1323,16 @@ Bilinen eksikler:
   emülatörde gerçek sunucuya karşı denendi, çalışıyor (fiziksel cihazda
   denenmedi). Supabase yanlış ve süresi geçmiş SMS kodu için aynı
   hatayı (`otp_expired`) döndürür; ekranda tek mesajla anlatılır.
-- Profil bilgileri, bildirim tercihleri ve konum tercihi yalnızca bellekte.
+- Konum tercihi cihazda kalıcı (`profile/data/location_preference_store.dart`,
+  `shared_preferences`, anahtar `location_preference`; her iki modda aynı).
+  Yalnızca tür + semt kimliği (`current` | `district:<id>`) saklanır; koordinat
+  ya da cihaz konumu ASLA (KVKK). Bozuk/bilinmeyen değer sessizce "Mevcut
+  konumum"a döner. Oturum kapanınca (`authUserProvider` dolu → null: çıkış,
+  hesap silme) ve `CurrentUser.deleteAccount`'ta (mock dahil) silinir.
+  `main` her zaman `SharedPreferences` yükler (`locationPreferenceStoreProvider`
+  ezilir; yüklenemezse/testlerde yalnızca bellekte). Testler:
+  `test/features/profile/location_preference_persistence_test.dart`.
+- Profil bilgileri yalnızca bellekte (mock modda).
   Bildirim tercihleri Supabase modunda sunucuya bağlı (B3b); mock modda yalnızca bellekte.
 - Mock modda "Kart ekle" işlevsiz ("Yakında"); ödeme özetindeki "Değiştir" kaldırıldı
   (bkz. "İşlevsiz butonlar"). KVKK ve
