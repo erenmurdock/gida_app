@@ -1,3 +1,5 @@
+import '../../../core/crash/crash_reporting.dart';
+
 import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -128,6 +130,7 @@ class SupabaseBusinessRepository implements BusinessRepository {
           timer = Timer(pollInterval, poll);
         }
       } on Object catch (error, stack) {
+        reportUnexpected(error, stack, 'watch_my_businesses');
         if (controller.isClosed) return;
         if (last == null) {
           controller.addError(error, stack);

@@ -1,3 +1,5 @@
+import '../../../core/crash/crash_reporting.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -141,7 +143,8 @@ class _OrderConfirmationViewState
       if (!mounted) return;
       _showMessage('Siparişin iptal edildi. Ücret kartına iade edilecek.');
       context.go(AppRoutes.discover);
-    } on Exception catch (error) {
+    } on Exception catch (error, stack) {
+      reportUnexpected(error, stack, 'cancel_order');
       if (!mounted) return;
       setState(() => _cancelling = false);
       _showMessage(orderErrorMessage(error));

@@ -1,3 +1,5 @@
+import '../../../core/crash/crash_reporting.dart';
+
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -67,7 +69,8 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
           .read(orderActionsProvider)
           .checkout(bag: _bag, quantity: _quantity);
       if (mounted) Navigator.of(context).pop(order);
-    } on Exception catch (error) {
+    } on Exception catch (error, stack) {
+      reportUnexpected(error, stack, 'checkout');
       if (!mounted) return;
       setState(() {
         _submitting = false;

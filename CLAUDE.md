@@ -833,6 +833,64 @@ Profil → Bildirimler ekranı (insert ve update yolları).
   güncelleme + hata SnackBar'ı; mock modda da çalışır. Anahtar ve zil aynı
   durumu (`item.notify`) paylaşır.
 
+### Hata takibi (Crashlytics)
+Kaynak: `lib/core/crash/` (`crash_reporter.dart`: soyut `CrashReporter` +
+`NoopCrashReporter`; `firebase_crash_reporter.dart`; `expected_errors.dart`:
+`isExpectedError`; `crash_reporting.dart`: `reportUnexpected`,
+`installCrashHandlers`, `crashTestEnabled`; `crash_providers.dart`:
+`crashReporterProvider`, `crashIdentityProvider`), kurulum
+`initCrashReportingIfReady` (`core/notifications/firebase_bootstrap.dart`);
+testler `test/core/crash/`. Yalnızca Android; iOS yapılandırılmadı.
+- **Ne zaman açık**: yalnızca Firebase başladıysa (Android + `DATA_SOURCE=supabase`)
+  VE release derlemesinde (`kReleaseMode`) ya da debug'da `CRASH_TEST=true`
+  ile. Mock mod, iOS, testler, debug/profile → `NoopCrashReporter`, toplama
+  kapalı. Native taraf `AndroidManifest.xml`'deki
+  `firebase_crashlytics_collection_enabled = false` ile varsayılan KAPALI
+  başlar (erken native çökmeler de debug/mock'ta toplanmaz); yalnızca
+  Dart'taki `setCrashlyticsCollectionEnabled(kReleaseMode || crashTestEnabled)`
+  açar. Firebase/Crashlytics başlamazsa uygulama yine açılır. Gradle:
+  `com.google.firebase.crashlytics` eklentisi (`settings.gradle.kts`,
+  `app/build.gradle.kts`).
+- **Ölümcül / ölümcül olmayan ayrımı**: `FlutterError.onError` →
+  `recordFlutterError` (ölümcül DEĞİL; framework hatası, uygulama devam
+  eder). `PlatformDispatcher.instance.onError` (yakalanmamış asenkron hata) →
+  `recordError(fatal: true)`. `reportUnexpected` ile elle raporlananlar
+  ölümcül değildir. Yakalayıcılar önceki `FlutterError.onError`'ı çağırır
+  (debug konsolunda hata görünür).
+- **Raporlanmaz** (`isExpectedError`; kullanıcıya zaten mesajla gösterilen
+  beklenen hatalar): `AuthFailure`, `OrderException`, `PickupException`,
+  `BagWriteException`, `BagDraftException`, `ApplicationException`,
+  `AccountDeletionException`, `EarningsForbiddenException`,
+  `FavoritesFailure`, `NotificationSettingsFailure`, `PaymentException`,
+  `PushException`; ağ (`IOException`, `TimeoutException`,
+  `AuthRetryableFetchException`, `http.ClientException`); `PostgrestException`
+  kodları GA001/GB001/GD001/42501 (oturum/yetki); `FunctionException`
+  401/409. **Raporlanır**: GA007 ve 22023 (programlama hatası), eşlenmeyen
+  diğer `PostgrestException`/`FunctionException`, `FormatException`
+  (bilinmeyen `sonuc`), `StateError`, `TypeError` vb. Yeni beklenen hata türü
+  eklenince `isExpectedError`'a da eklenir.
+- **Elle raporlama**: kullanıcıya genel hata mesajı gösteren `catch`'lerde tek
+  yardımcı `reportUnexpected(error, stack, 'sabit_neden')` (beklenenleri kendisi
+  eler, asla fırlatmaz): ödeme/sipariş (`checkout_sheet`), iptal
+  (`order_confirmation_screen`), puan (`past_order_tile`), işletme yoklaması
+  (`watchMyBusinesses`). Bilerek yutulan push/ağ gürültüsüne eklenmez.
+- **KVKK**: raporlara kişisel veri GİRMEZ. `crashIdentityProvider` yalnızca
+  `setUserIdentifier(<Supabase kullanıcı uuid>)` ve özel anahtarlar
+  `app_mode` (`musteri`|`isletme`) ile `screen` (go_router yol ŞABLONU,
+  örn. `/bag/:id`; parametre/uuid yok) yazar. Telefon, ad, e-posta, konum,
+  teslim kodu/QR, token ASLA. Oturum kapanınca (çıkış, hesap silme, oturum
+  bitişi) tanımlayıcı temizlenir. `reason` metinleri sabittir. Aydınlatma
+  metnine Crashlytics eklenmeli (bkz. "Bilinen eksikler").
+- **Nasıl denenir**: `flutter run --dart-define-from-file=env/dev.json
+  --dart-define=CRASH_TEST=true` (Android + `DATA_SOURCE=supabase`). Açılışta
+  tek seferlik ölümcül olmayan "Crashlytics deneme hatası" gönderilir; Firebase
+  Console → Crashlytics'te görünür (birkaç dakika gecikebilir). `crashTestEnabled`
+  `const` ve `!kReleaseMode` olduğundan release derlemesine girmez. Fiziksel
+  cihazda ve gerçek release'te denenmedi.
+- Prod: ayrı Firebase projesi (bkz. "Yayın derlemesi"); Crashlytics ona bağlanır.
+  Dart kodu şimdilik obfuscate edilmiyor; edilirse `--split-debug-info` sembolleri
+  Crashlytics'e yüklenmeli.
+
 İstemci modelleri: `Business` ve `BusinessMember` (`business/domain`), `Bag` (`bag/domain`;
 `businessId` ile işletmeye bağlı, liste/detay için işletme adı, kategori,
 adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip döndürür),
@@ -914,6 +972,7 @@ adres, konum, puan ve mesafeyi de taşır — yakınlık RPC'si birleştirip dö
 ## Mevcut durum (13.11.2026)
 Supabase geçişi TAMAMLANDI: tüm migration'lar (şema, RLS, okuma RPC'leri, 6a, 7a, 8a) push edildi, kontrol betiklerinin hepsi geçti, `delete-account` deploy edildi, cron işleri aktif; uygulama emülatörde Supabase modunda uçtan uca denendi (bkz. "Supabase geçişi" bölümü). Varsayılan mod hâlâ mock (`DATA_SOURCE`); ödeme mock.
 Bildirimler B2a (veritabanı: token'lar, ayarlar, kuyruk, "paket çıktı" trigger'ı, `teslim-hatirlatma` işi, postacı RPC'leri; migration `20261113183812_bildirimler`) push EDİLDİ, `notifications_check.sql` 0 KALDI; B2b (postacı: `send-notifications` Edge Function + `bildirim-gonder` cron işi + Vault'tan okuyan tetikleyici; migration `20261113232135_bildirim_postaci`) push/deploy EDİLDİ, Vault sırları ve Edge Function secret'ları (`BILDIRIM_CRON_SECRET`, `FIREBASE_SERVICE_ACCOUNT`) tanımlı, `postaci_check.sql`, `account_jobs_check.sql` ve `business_rpcs_check.sql` 0 KALDI, cron işleri `teslim-hatirlatma` ve `bildirim-gonder` aktif, yanlış sırla 401 testi geçti; B3a (Dart, Android: paketler, kanallar, bağlamlı izin, token kaydı/silme, ön plan bildirimi) ve B3b (dokununca yönlendirme, ayarların `notification_settings`'e bağlanması, izin kartı) yazıldı; B4'te B2a/B2b/B3a/B3b emülatörde Supabase modunda uçtan uca denendi ve çalışıyor: izin sheet'i, token kaydı, çıkışta token silme, paket çıktı (metin, TR saati, fiyat), günde bir sınırı, işletme bazlı bildirim kapalıyken bildirim yok, 30 dk hatırlatma (tam beklenen dakikada), ön planda gösterim, üç dokunma yolu, beyaz liste, ayarlar ekranı (insert ve update yolları); Favoriler kartına işletme bazlı bildirim zili eklendi (bkz. "Bildirimler (B4)"). Hot restart kurulu APK'yı güncellemez (kapalıyken dokunma testi için `flutter run` yeniden); emülatörde arka plan teslimi birkaç dakika gecikebilir; iptal sonrası hatırlatma yok kuralı yalnızca kontrol betiğiyle sınandı; fiziksel cihaz ve iOS denenmedi.
+Hata takibi: Firebase Crashlytics eklendi (Android, yalnızca release ve `CRASH_TEST`; bkz. "Hata takibi (Crashlytics)"); gerçek cihazda/release'te denenmedi.
 Harita: karolar OSM'den Stadia Maps'e taşındı (14.11.2026; `STADIA_API_KEY`, 100 MB önbellek, her zaman görünen attribution; anahtarsız karo yok, bkz. "Harita (Stadia)"); gerçek anahtarla emülatörde/cihazda denenmedi.
 Aşağıdaki "Tamamlananlar" listesi mock modun özelliklerini anlatır (ayrıntı için ilgili feature'ın koduna ve testlerine bak):
 - Uygulama iskeleti: Riverpod, go_router, "Nane ve mercan" teması (Nunito gömülü),
@@ -1337,6 +1396,8 @@ Bilinen eksikler:
 - Mock modda "Kart ekle" işlevsiz ("Yakında"); ödeme özetindeki "Değiştir" kaldırıldı
   (bkz. "İşlevsiz butonlar"). KVKK ve
   kullanım koşulları metni taslak; yayın öncesi hukuki metin gerekli.
+  KVKK aydınlatma metnine Crashlytics (Google/Firebase'e çökme verisi,
+  cihaz bilgisi ve Supabase kullanıcı uuid'inin aktarımı) da eklenmeli.
 - Arama: mock modda istemcide süzülür (`searchBags` saf fonksiyonu,
   `nearbyBagsProvider` üstünde); Supabase modunda `search_bags` RPC'siyle
   sunucuda süzülür (`searchPreviewProvider` → `_serverSearchProvider`; filtre

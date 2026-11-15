@@ -1,3 +1,5 @@
+import '../../../../core/crash/crash_reporting.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -40,7 +42,8 @@ class _PastOrderTileState extends ConsumerState<PastOrderTile> {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(const SnackBar(content: Text('Teşekkürler!')));
-    } on Exception catch (error) {
+    } on Exception catch (error, stack) {
+      reportUnexpected(error, stack, 'rate_order');
       if (mounted) setState(() => _submittedRating = null);
       messenger
         ..hideCurrentSnackBar()
