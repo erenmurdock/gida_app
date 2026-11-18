@@ -882,9 +882,15 @@ testler `test/core/crash/`. Yalnızca Android; iOS yapılandırılmadı.
   bitişi) tanımlayıcı temizlenir. `reason` metinleri sabittir. Aydınlatma
   metnine Crashlytics eklenmeli (bkz. "Bilinen eksikler").
 - **Nasıl denenir**: `flutter run --dart-define-from-file=env/dev.json
-  --dart-define=CRASH_TEST=true` (Android + `DATA_SOURCE=supabase`). Açılışta
-  tek seferlik ölümcül olmayan "Crashlytics deneme hatası" gönderilir; Firebase
-  Console → Crashlytics'te görünür (birkaç dakika gecikebilir). `crashTestEnabled`
+  --dart-define=CRASH_TEST=true` (Android + `DATA_SOURCE=supabase`). Giriş
+  yapılmış olmalı. İlk kare çizilip oturum açık, router giriş/yükleniyor
+  ekranından çıkınca (`crashTestProvider`, `GidaApp` izler; kimlik ve
+  `app_mode`/`screen` anahtarları yazıldıktan SONRA) tek seferlik ölümcül
+  olmayan "Crashlytics deneme hatası" gönderilir; Firebase Console →
+  Crashlytics'te User ID ile `app_mode`/`screen` anahtarlarıyla görünür
+  (birkaç dakika gecikebilir). Önceden hata `main`'de `runApp`'ten önce
+  gönderildiği için anahtarsız çıkıyordu (Crashlytics özel anahtarları rapor
+  anındaki değerle ekler). Testler: `test/core/crash/crash_test_provider_test.dart`. `crashTestEnabled`
   `const` ve `!kReleaseMode` olduğundan release derlemesine girmez. Fiziksel
   cihazda ve gerçek release'te denenmedi.
 - Prod: ayrı Firebase projesi (bkz. "Yayın derlemesi"); Crashlytics ona bağlanır.

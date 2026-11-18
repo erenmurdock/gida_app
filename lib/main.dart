@@ -84,6 +84,8 @@ class GidaApp extends ConsumerWidget {
     ref.watch(notificationTapProvider);
     // Crashlytics bağlamı: yalnızca uuid, mod, ekran şablonu (no-op olabilir).
     ref.watch(crashIdentityProvider);
+    // CRASH_TEST: deneme hatası kimlik yazıldıktan sonra (yalnızca debug).
+    ref.watch(crashTestProvider);
     return MaterialApp.router(
       title: 'Gıda App',
       debugShowCheckedModeBanner: false,

@@ -38,15 +38,8 @@ Future<CrashReporter> initCrashReportingIfReady({
     await reporter.setCollectionEnabled(kReleaseMode || crashTestEnabled);
     CrashReporting.instance = reporter;
     installCrashHandlers(reporter);
-    if (crashTestEnabled) {
-      // Gizli deneme yolu: tek seferlik ölümcül olmayan test hatası.
-      await reporter.recordError(
-        Exception('Crashlytics deneme hatası'),
-        StackTrace.current,
-        fatal: false,
-        reason: 'CRASH_TEST',
-      );
-    }
+    // CRASH_TEST deneme hatası burada DEĞİL, `crashTestProvider`'da gönderilir
+    // (kimlik ve anahtarlar yazıldıktan sonra).
     return reporter;
   } on Object catch (error) {
     debugPrint('Crashlytics başlatılamadı: $error');
