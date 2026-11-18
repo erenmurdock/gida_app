@@ -833,6 +833,24 @@ Profil → Bildirimler ekranı (insert ve update yolları).
   güncelleme + hata SnackBar'ı; mock modda da çalışır. Anahtar ve zil aynı
   durumu (`item.notify`) paylaşır.
 
+### Destek iletişimi
+Kaynak: `lib/core/constants/support_constants.dart` (`SupportConstants.email`
+= `kurtarapp.destek@gmail.com`, `mailSubject`; TEK yer, env gerekmez; marka
+belli olunca alan adlı adrese geçilir, yalnızca bu satır değişir),
+`features/profile/data/support_contact.dart`, `profile/presentation/widgets/
+contact_section.dart` ("Bize ulaş", Yardım ekranında SSS'nin altında; mock ve
+Supabase modunda aynı); test `test/features/profile/support_contact_test.dart`.
+- Adres `SelectableText`; "Kopyala" panoya yazar ("Adres kopyalandı");
+  "E-posta gönder" `launchUrl(mailto)` açar. Açılamazsa ya da istisna olursa
+  adres panoya kopyalanır ("E-posta uygulaması açılamadı, adres kopyalandı").
+- `mailto`: konu "Destek talebi"; gövde üstte kullanıcının yazacağı boş alan,
+  altta YALNIZCA "Uygulama sürümü: 1.0.0 (3)" ve "Platform: Android 14" /
+  "iOS 17.4" (okunamazsa yalnızca "Android"/"iOS"). KVKK: telefon, ad, konum,
+  sipariş, kullanıcı kimliği, cihaz modeli ASLA. Boşluklar `%20` (`+` değil).
+- Paketler sabitlenmiş (`^` yok): `package_info_plus` 10.2.2 (sürüm),
+  `device_info_plus` 13.3.0 (OS sürümü). Testte `appVersionProvider`,
+  `platformLabelProvider`, `mailLauncherProvider` ezilir.
+
 ### Hata takibi (Crashlytics)
 Kaynak: `lib/core/crash/` (`crash_reporter.dart`: soyut `CrashReporter` +
 `NoopCrashReporter`; `firebase_crash_reporter.dart`; `expected_errors.dart`:
@@ -1404,6 +1422,10 @@ Bilinen eksikler:
   kullanım koşulları metni taslak; yayın öncesi hukuki metin gerekli.
   KVKK aydınlatma metnine Crashlytics (Google/Firebase'e çökme verisi,
   cihaz bilgisi ve Supabase kullanıcı uuid'inin aktarımı) da eklenmeli.
+  KVKK ve kullanım koşulları metinlerinde destek adresi
+  (`SupportConstants.email`) veri sorumlusu iletişimi olarak da yer almalı;
+  marka belli olunca alan adlı adrese geçilecek (sabit tek satırla değişir,
+  metinler de güncellenmeli).
 - Arama: mock modda istemcide süzülür (`searchBags` saf fonksiyonu,
   `nearbyBagsProvider` üstünde); Supabase modunda `search_bags` RPC'siyle
   sunucuda süzülür (`searchPreviewProvider` → `_serverSearchProvider`; filtre

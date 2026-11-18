@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../domain/faq.dart';
+import 'widgets/contact_section.dart';
 import 'widgets/settings_group.dart';
 import 'widgets/subpage_scaffold.dart';
 
@@ -19,6 +20,8 @@ class HelpScreen extends StatelessWidget {
           SettingsGroup(
             children: [for (final item in faqItems) _FaqTile(item: item)],
           ),
+          const SizedBox(height: 24),
+          const ContactSection(),
         ],
       ),
     );
